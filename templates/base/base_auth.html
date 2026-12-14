@@ -1,0 +1,114 @@
+
+{% extends 'base/base.html' %}
+{% load static %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'authentication/css/auth.css' %}">
+{% endblock %}
+
+{% block content %}
+
+<main class="auth-layout">
+
+    <aside class="auth-sidebar">
+
+        <a href="https://storeku.id" class="brand-logo">
+            storeku<span>.</span>
+        </a>
+
+        <div class="auth-sidebar-content">
+
+            <span class="brand-badge">E-commerce Platform</span>
+
+            <h1>Mulai bisnis Anda.<br>Tumbuh tanpa batas.</h1>
+
+            <p>
+                Bangun toko online profesional dan kelola
+                seluruh bisnis Anda dalam satu platform.
+            </p>
+
+            <div class="preview-card">
+
+                <div class="preview-header">
+                    <span>Store overview</span>
+                    <span>Demo</span>
+                </div>
+
+                <div class="preview-metrics">
+                    <div>
+                        <small>Total sales</small>
+                        <h3>Rp 12.500.000</h3>
+                        <span>+24.8%</span>
+                    </div>
+
+                    <div>
+                        <small>Orders</small>
+                        <h3>248</h3>
+                        <span>+18.2%</span>
+                    </div>
+                </div>
+
+                <div class="preview-chart" aria-hidden="true">
+                    <span style="--height: 25%"></span>
+                    <span style="--height: 40%"></span>
+                    <span style="--height: 35%"></span>
+                    <span style="--height: 50%"></span>
+                    <span style="--height: 45%"></span>
+                    <span style="--height: 65%"></span>
+                    <span style="--height: 55%"></span>
+                    <span style="--height: 75%"></span>
+                    <span style="--height: 70%"></span>
+                    <span style="--height: 95%"></span>
+                </div>
+
+            </div>
+
+            <ul class="auth-benefits">
+                <li>Website toko online sendiri</li>
+                <li>Kelola produk dan pesanan</li>
+                <li>Berbagai pilihan template</li>
+            </ul>
+
+        </div>
+
+        <footer class="sidebar-footer">
+            &copy; {% now "Y" %} Storeku.id
+        </footer>
+
+    </aside>
+
+    <section class="auth-main">
+
+        <header class="auth-header">
+            <a href="https://storeku.id" class="mobile-logo">storeku.</a>
+
+            {% block auth_header %}{% endblock %}
+        </header>
+
+        <div class="auth-container">
+
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert alert-{{ message.tags }}" role="status">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+            {% block auth_content %}{% endblock %}
+
+        </div>
+
+        <footer class="auth-footer">
+            &copy; {% now "Y" %} Storeku.id
+        </footer>
+
+    </section>
+
+</main>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'authentication/js/auth.js' %}" defer></script>
+{% endblock %}
