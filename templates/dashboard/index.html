@@ -15,7 +15,17 @@
             <p>{{ store.subdomain }}</p>
         </div>
     </div>
-    <span class="store-status{% if store.status == 'active' %} store-status-active{% endif %}">{{ store_status }}</span>
+    <div>
+        <span class="store-status{% if store.status == 'active' %} store-status-active{% endif %}">{{ store_status }}</span>
+        {% if storefront_url %}
+            <a class="workspace-text-link" href="{{ storefront_url }}">Buka storefront</a>
+        {% elif can_manage_store and store.status == 'draft' %}
+            <form method="post" action="{% url 'app:publish_store' store.slug %}">
+                {% csrf_token %}
+                <button type="submit" class="btn workspace-primary">Publikasikan toko</button>
+            </form>
+        {% endif %}
+    </div>
 </section>
 
 {% if has_pending_store %}

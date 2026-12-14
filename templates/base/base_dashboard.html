@@ -19,15 +19,15 @@
 <div class="workspace">
     <header class="workspace-topbar">
         <div class="workspace-topbar-brand">
-            <button type="button" class="workspace-sidebar-button workspace-sidebar-open" data-sidebar-open aria-controls="workspace-sidebar" aria-expanded="false" aria-label="Buka menu toko" hidden>
+            <button type="button" class="workspace-sidebar-button workspace-sidebar-open" data-sidebar-open aria-controls="workspace-sidebar" aria-expanded="false" aria-label="{% if is_platform_dashboard %}Buka menu platform{% else %}Buka menu toko{% endif %}" hidden>
                 <i class="ri-menu-2-line" aria-hidden="true"></i>
             </button>
             {% include 'dashboard/brand.html' %}
         </div>
-        <p class="workspace-breadcrumb">{% if store %}Ruang toko{% else %}Akun Storeku.id{% endif %}<span aria-hidden="true">/</span><strong>{% block section_name %}Beranda{% endblock %}</strong></p>
+        <p class="workspace-breadcrumb">{% if is_platform_dashboard %}Platform{% elif store %}Ruang toko{% else %}Akun Storeku.id{% endif %}<span aria-hidden="true">/</span><strong>{% block section_name %}Beranda{% endblock %}</strong></p>
 
         <div class="workspace-topbar-actions">
-            {% if store %}
+            {% if stores|length > 1 %}
                 <details class="workspace-menu workspace-store-menu">
                     <summary aria-label="Pilih toko, toko saat ini {{ store.name }}">
                         <i class="ri-store-2-line" aria-hidden="true"></i>
@@ -44,6 +44,8 @@
                         {% endfor %}
                     </ul>
                 </details>
+            {% elif store %}
+                <span class="workspace-menu-label">{{ store.name }}</span>
             {% endif %}
             <details class="workspace-menu workspace-account-menu">
                 <summary aria-label="Menu akun">
@@ -55,7 +57,9 @@
                     <strong>{{ user.get_full_name|default:'Akun Storeku.id' }}</strong>
                     <span>{{ user.email }}</span>
                     <a href="{% url 'app:profile' %}">Profil saya</a>
-                    {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin platform</a>{% endif %}
+                    {% if not is_platform_dashboard and user.is_staff and user.is_superuser %}
+                        <a href="{% url 'app:admin_dashboard' %}">Admin platform</a>
+                    {% endif %}
                 </div>
             </details>
         </div>

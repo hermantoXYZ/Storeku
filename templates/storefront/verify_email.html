@@ -1,0 +1,25 @@
+{% extends 'storefront/base.html' %}
+
+{% block auth_content %}
+<h1>Verifikasi email</h1>
+{% if otp.code_sent %}
+    <p>Masukkan kode enam digit yang dikirim ke {{ customer.email }}.</p>
+{% else %}
+    <p>Kode belum tersedia untuk {{ customer.email }}. Gunakan tombol kirim ulang setelah waktu tunggu selesai.</p>
+{% endif %}
+<form method="post" class="auth-form">
+    {% csrf_token %}
+    <div class="form-group">
+        {{ form.code.label_tag }}
+        {{ form.code }}
+        {{ form.code.errors }}
+    </div>
+    <button class="btn btn-primary" type="submit">Verifikasi email</button>
+</form>
+<form method="post" class="auth-form">
+    {% csrf_token %}
+    <button type="submit" name="action" value="resend">Kirim ulang kode</button>
+    {% if otp.resend_in %}<small>Coba lagi dalam {{ otp.resend_in }} detik jika kode belum diterima.</small>{% endif %}
+    <button type="submit" name="action" value="restart">Ganti email</button>
+</form>
+{% endblock %}

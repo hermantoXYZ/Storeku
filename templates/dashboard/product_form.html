@@ -1,0 +1,72 @@
+{% extends 'base/base_dashboard.html' %}
+{% load tz %}
+
+{% block title %}{{ heading }} | Storeku.id{% endblock %}
+{% block section_name %}Produk{% endblock %}
+
+{% block dashboard_content %}
+<header class="workspace-page-heading">
+    <span class="workspace-icon-tile"><i class="ri-box-3-line" aria-hidden="true"></i></span>
+    <div>
+        <h1>{{ heading }}</h1>
+        <p>{{ store.name }}</p>
+    </div>
+</header>
+
+<form method="post" enctype="multipart/form-data" class="workspace-card store-settings-form product-form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {{ form.hapus_gambar.errors }}
+    <div class="store-settings-fields">
+        {% for field in form.visible_fields %}
+            <div class="store-settings-field{% if field.name == 'nama_product' or field.name == 'ringkasan_singkat' or field.name == 'deskripsi' or field.name == 'gambar' %} store-settings-wide{% endif %}">
+                {% if field.name == 'tags' %}
+                    <fieldset class="product-tag-options">
+                        {{ field.legend_tag }}
+                        {% if field.field.queryset %}
+                            {{ field }}
+                        {% else %}
+                            <a href="{% url 'app:product_classification' store.slug 'tag' %}">Buat tag</a>
+                        {% endif %}
+                        {{ field.errors }}
+                    </fieldset>
+                {% else %}
+                    {{ field.label_tag }}
+                    {{ field }}
+                    {{ field.errors }}
+                    {% if field.name == 'kategori' and not field.field.queryset %}
+                        <a href="{% url 'app:product_classification' store.slug 'category' %}">Buat kategori</a>
+                    {% endif %}
+                {% endif %}
+                {% if field.help_text or field.name == 'berakhir_pada' %}
+                    <small id="{{ field.auto_id }}_helptext">
+                        {% if field.name == 'berakhir_pada' %}{% get_current_timezone as zone %}Zona waktu {{ zone }}. {% endif %}
+                        {{ field.help_text }}
+                    </small>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+    {% if product %}
+        {% with images=product.images.all removed=form.hapus_gambar.value %}
+            {% if images %}
+                <fieldset class="product-gallery">
+                    <legend>Gambar produk</legend>
+                    {% for image in images %}
+                        {% with image_id=image.pk|stringformat:'s' %}
+                            <label class="product-gallery-item">
+                                <img class="product-cover" src="{{ image.gambar.url }}" alt="Foto produk {{ forloop.counter }}" width="72" height="72" loading="lazy">
+                                <span><input type="checkbox" name="hapus_gambar" value="{{ image_id }}"{% if image_id in removed %} checked{% endif %}> Hapus gambar {{ forloop.counter }}</span>
+                            </label>
+                        {% endwith %}
+                    {% endfor %}
+                </fieldset>
+            {% endif %}
+        {% endwith %}
+    {% endif %}
+    <div class="store-settings-actions">
+        <a href="{% url 'app:product_list' store.slug %}">Kembali ke daftar produk</a>
+        <button type="submit" class="btn workspace-primary">Simpan produk</button>
+    </div>
+</form>
+{% endblock %}

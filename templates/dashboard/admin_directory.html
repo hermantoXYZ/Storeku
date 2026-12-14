@@ -1,0 +1,72 @@
+{% extends 'base/base_dashboard.html' %}
+
+{% block title %}{{ heading }} | Admin Platform Storeku.id{% endblock %}
+{% block section_name %}{{ heading }}{% endblock %}
+
+{% block dashboard_content %}
+<header class="workspace-page-heading">
+    <span class="workspace-icon-tile"><i class="ri-shield-user-line" aria-hidden="true"></i></span>
+    <div>
+        <h1>{{ heading }}</h1>
+        <p>{{ page.paginator.count }} hasil</p>
+    </div>
+</header>
+
+<section class="workspace-card">
+    <form method="get" class="customer-search">
+        <label for="directory-query">Cari di {{ heading|lower }}</label>
+        <div class="customer-search-controls">
+            <div class="customer-search-field">
+                <i class="ri-search-line" aria-hidden="true"></i>
+                <input type="search" name="q" id="directory-query" value="{{ search }}" maxlength="150">
+            </div>
+            <button type="submit" class="btn workspace-primary">Cari</button>
+            {% if search %}<a href="{% url 'app:admin_directory' section %}">Bersihkan</a>{% endif %}
+        </div>
+    </form>
+
+    {% if page.object_list %}
+        <div class="customer-table-wrap">
+            <table class="customer-table">
+                <thead><tr>{% for column in columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                    {% for record in page %}
+                        <tr>
+                            {% if section == 'toko' %}
+                                <th scope="row">{{ record.name }}</th>
+                                <td>{{ record.slug }}</td>
+                                <td>{{ record.owner.email|default:'—' }}</td>
+                                <td>{{ record.merchant.get_status_display }}</td>
+                                <td>{{ record.get_status_display }}</td>
+                            {% elif section == 'pengguna' %}
+                                <th scope="row">{{ record.username }}</th>
+                                <td>{% if record.customer %}{{ record.customer.email }}{% else %}{{ record.email|default:'—' }}{% endif %}</td>
+                                <td>{{ record.is_active|yesno:'Aktif,Tidak aktif' }}</td>
+                            {% elif section == 'keanggotaan' %}
+                                <th scope="row">{{ record.store.name }}</th>
+                                <td>{{ record.user.email|default:'—' }}</td>
+                                <td>{{ record.role }}</td>
+                                <td>{{ record.get_status_display }}</td>
+                            {% elif section == 'pelanggan' %}
+                                <th scope="row">{{ record.store.name }}</th>
+                                <td>{{ record.full_name }}</td>
+                                <td>{{ record.email }}</td>
+                                <td>{{ record.get_status_display }}</td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page.has_other_pages %}
+            <nav class="workspace-pagination" aria-label="Halaman {{ heading|lower }}">
+                {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Sebelumnya</a>{% endif %}
+                <span>{{ page.number }} dari {{ page.paginator.num_pages }}</span>
+                {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Berikutnya</a>{% endif %}
+            </nav>
+        {% endif %}
+    {% else %}
+        <p class="workspace-empty">Belum ada data yang cocok.</p>
+    {% endif %}
+</section>
+{% endblock %}

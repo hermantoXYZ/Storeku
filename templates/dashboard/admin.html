@@ -1,0 +1,62 @@
+{% extends 'base/base_dashboard.html' %}
+
+{% block title %}Dashboard Platform | Storeku.id{% endblock %}
+{% block section_name %}Ringkasan{% endblock %}
+
+{% block dashboard_content %}
+<header class="workspace-page-heading">
+    <span class="workspace-icon-tile"><i class="ri-shield-user-line" aria-hidden="true"></i></span>
+    <div>
+        <h1>Dashboard platform</h1>
+        <p>Pantau merchant, toko, dan akun pengguna Storeku.id.</p>
+    </div>
+</header>
+
+<dl class="dashboard-metrics" aria-label="Statistik platform">
+    {% for metric in metrics %}
+        <div class="metric-card">
+            <dt>{{ metric.label }}</dt>
+            <dd>{{ metric.value }}</dd>
+        </div>
+    {% endfor %}
+</dl>
+
+<section class="dashboard-shortcuts-section" aria-labelledby="admin-shortcuts-heading">
+    <h2 id="admin-shortcuts-heading">Direktori platform</h2>
+    <div class="dashboard-shortcuts">
+        {% url 'app:admin_directory' 'toko' as stores_url %}
+        {% include 'dashboard/shortcut.html' with icon='ri-store-2-line' tone='amber' title='Toko' description='Lihat toko, pemilik, dan status merchant dalam satu daftar.' action='Lihat toko' link=stores_url only %}
+        {% url 'app:admin_directory' 'pengguna' as users_url %}
+        {% include 'dashboard/shortcut.html' with icon='ri-group-line' tone='neutral' title='Akun pengguna' description='Cari pengguna dan periksa status akunnya.' action='Lihat akun' link=users_url only %}
+    </div>
+</section>
+
+<div class="dashboard-panels">
+    <section class="workspace-card" aria-labelledby="recent-stores-heading">
+        <div class="workspace-card-header">
+            <h2 id="recent-stores-heading"><i class="ri-store-2-line" aria-hidden="true"></i> Toko terbaru</h2>
+            <a class="workspace-text-link" href="{{ stores_url }}">Lihat semua</a>
+        </div>
+        <ul class="recent-customers">
+            {% for recent_store in recent_stores %}
+                <li>
+                    <span class="workspace-avatar" aria-hidden="true">{{ recent_store.name|slice:':1'|upper }}</span>
+                    <div><strong><a href="{{ stores_url }}?q={{ recent_store.slug|urlencode }}">{{ recent_store.name }}</a></strong><span>{{ recent_store.subdomain }}</span></div>
+                    <time datetime="{{ recent_store.created_at|date:'c' }}">{{ recent_store.created_at|date:'j M' }}</time>
+                </li>
+            {% empty %}
+                <li class="workspace-empty">Belum ada toko yang terdaftar.</li>
+            {% endfor %}
+        </ul>
+    </section>
+
+    <section class="workspace-card" aria-labelledby="store-status-heading">
+        <div class="workspace-card-header"><h2 id="store-status-heading"><i class="ri-bar-chart-line" aria-hidden="true"></i> Status toko</h2></div>
+        <dl class="store-details">
+            {% for label, count in store_counts.items %}
+                <div><dt>{{ label }}</dt><dd>{{ count }}</dd></div>
+            {% endfor %}
+        </dl>
+    </section>
+</div>
+{% endblock %}

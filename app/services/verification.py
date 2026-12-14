@@ -127,8 +127,8 @@ def confirm_merchant_email(challenge, code):
     profile, _ = UserProfile.objects.get_or_create(user=user)
     profile.email_verified_at = now
     profile.save(update_fields=['email_verified_at', 'updated_at'])
-    Merchant.objects.filter(user=user, status=Merchant.Status.PENDING).update(
-        status=Merchant.Status.ACTIVE,
+    Merchant.objects.filter(user=user, status='pending').update(
+        status='active',
         activated_at=now,
         updated_at=now,
     )

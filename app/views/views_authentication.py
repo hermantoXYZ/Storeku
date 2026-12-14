@@ -14,8 +14,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
 from app.forms import LoginForm, StoreRegisterForm, VerifyEmailForm
-from app.models import Merchant, Store
-from app.permissions import accessible_stores, can_verify_merchant_email
+from app.permissions import accessible_stores, can_verify_merchant_email, pending_merchant_store
 from app.services.authentication import register_store
 from app.services.verification import (
     VERIFICATION_SESSION_KEY,
@@ -29,12 +28,10 @@ from app.services.verification import (
 
 def _continue_email_verification(request, user, store=None):
     registration = request.session.get('registration_success', {})
+    if store is None:
+        store = pending_merchant_store(user)
+
     if store is None and registration.get('user_id') != user.pk:
-        store = Store.objects.filter(
-            merchant__user=user,
-            merchant__status=Merchant.Status.PENDING,
-            status=Store.Status.DRAFT,
-        ).order_by('created_at').first()
         request.session.pop('registration_success', None)
 
     if store is not None:

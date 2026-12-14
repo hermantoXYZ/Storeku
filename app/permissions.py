@@ -1,11 +1,19 @@
 from django.conf import settings
 from django.db.models import Exists, OuterRef, Q
 
-from app.models import Merchant, Store, StoreMember, StoreRole
+from app.models import ROLE_CHOICES, Store, StoreMember
 
 
 def active_store_memberships(user):
-    return StoreMember.objects.filter(user=user, status=StoreMember.Status.ACTIVE, role__in=StoreRole.values)
+    return StoreMember.objects.filter(user=user, status='active', role__in=dict(ROLE_CHOICES))
+
+
+def pending_merchant_store(user):
+    return Store.objects.filter(
+        merchant__user=user,
+        merchant__status='pending',
+        status='draft',
+    ).first()
 
 
 def accessible_stores(user):
@@ -27,33 +35,31 @@ def can_verify_merchant_email(user):
     if profile is not None and profile.is_email_verified:
         return False
 
-    return _store_access(user).exists() or Store.objects.filter(
-        merchant__user=user,
-        merchant__status=Merchant.Status.PENDING,
-        status=Store.Status.DRAFT,
-    ).exists()
+    return _store_access(user).exists() or pending_merchant_store(user) is not None
 
 
 def _store_access(user):
-    owned_stores = Q(merchant__user=user)
-    owner_access = owned_stores & Q(
-        merchant__status=Merchant.Status.ACTIVE,
-        status__in=(Store.Status.ACTIVE, Store.Status.DRAFT),
+    owned_stores = Store.objects.filter(merchant__user=user)
+    owner_access = Q(
+        merchant__user=user,
+        merchant__status='active',
+        status__in=('active', 'draft'),
     )
 
     if settings.DEBUG and settings.ALLOW_PENDING_MERCHANT_ONBOARDING:
-        owner_access |= owned_stores & Q(
-            merchant__status=Merchant.Status.PENDING,
-            merchant__onboarding_completed=False,
-            status=Store.Status.DRAFT,
+        owner_access |= Q(
+            merchant__user=user,
+            merchant__status='pending',
+            status='draft',
         )
 
     membership = active_store_memberships(user).filter(store=OuterRef('pk'))
     operator_access = Q(
+        ~Exists(owned_stores),
         Exists(membership),
-        merchant__status=Merchant.Status.ACTIVE,
+        merchant__status='active',
         merchant__user__is_active=True,
-        status=Store.Status.ACTIVE,
+        status='active',
     )
 
     return Store.objects.filter(owner_access | operator_access)

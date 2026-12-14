@@ -1,0 +1,27 @@
+{% extends 'storefront/base.html' %}
+
+{% block auth_content %}
+<h1>{{ heading }}</h1>
+<form method="post" class="auth-form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% for field in form %}
+        <div class="form-group">
+            {% if field.field.widget.input_type == 'checkbox' %}
+                <label>{{ field }} {{ field.label }}</label>
+            {% else %}
+                {{ field.label_tag }}
+                {{ field }}
+            {% endif %}
+            {{ field.errors }}
+            {% if field.help_text %}<div id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
+        </div>
+    {% endfor %}
+    <button type="submit" class="btn btn-primary">{% if mode == 'register' %}Daftar dan kirim OTP{% else %}Masuk{% endif %}</button>
+</form>
+{% if mode == 'register' %}
+    <p>Sudah punya akun di toko ini? <a href="{% url 'storefront:login' %}">Masuk</a></p>
+{% else %}
+    <p>Belum punya akun di toko ini? <a href="{% url 'storefront:register' %}">Daftar</a></p>
+{% endif %}
+{% endblock %}

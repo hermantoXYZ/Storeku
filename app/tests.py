@@ -1,4 +1,5 @@
 import re
+from datetime import timedelta
 from io import BytesIO
 from smtplib import SMTPException
 from unittest.mock import patch
@@ -9,13 +10,355 @@ from django.core import mail
 from django.core.cache import cache
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, transaction
 from django.test import Client, TestCase, override_settings
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 from PIL import Image
 
-from app.models import Customer, Merchant, Store, StoreInvitation, StoreMember, StoreRole, UserProfile
+from app.models import ROLE_CHOICES, Customer, Merchant, Product, ProductCategory, ProductTag, Store, StoreInvitation, StoreMember, UserProfile
 from app.permissions import accessible_stores
+
+
+@override_settings(DEBUG=True, STOREFRONT_DOMAIN='localhost', ALLOWED_HOSTS=['.localhost', 'testserver'])
+class StorefrontRegistrationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        for slug, name, status in (
+            ('toko-satu', 'Toko Satu', 'active'),
+            ('toko-dua', 'Toko Dua', 'active'),
+            ('toko-draf', 'Toko Draf', 'draft'),
+        ):
+            owner = User.objects.create_user(f'owner-{slug}')
+            UserProfile.objects.create(user=owner, email_verified_at=timezone.now())
+            Store.objects.create(merchant=Merchant.objects.create(user=owner, status='active'), name=name, slug=slug, status=status)
+
+    def setUp(self):
+        cache.clear()
+        self.data = {
+            'first_name': 'Pembeli', 'last_name': 'Satu', 'phone': '',
+            'email': 'pembeli@example.test',
+            'password1': 'Sandipertama!87542', 'password2': 'Sandipertama!87542',
+        }
+
+    def test_platform_registration_shows_only_published_store_links(self):
+        root = self.client.get('/register/', headers={'host': 'localhost:8000'})
+        self.assertContains(root, 'http://toko-satu.localhost:8000/register/')
+        self.assertContains(root, 'http://toko-dua.localhost:8000/register/')
+        self.assertNotContains(root, 'Toko Draf')
+        self.assertContains(self.client.get('/merchant/register/'), 'Buat toko', status_code=200)
+        first_host = {'host': 'toko-satu.localhost:8000'}
+        self.assertContains(self.client.get('/register/', headers=first_host), 'Daftar pelanggan')
+        self.assertEqual(self.client.get('/merchant/register/', headers=first_host).status_code, 404)
+        self.assertEqual(self.client.get('/register/', headers={'host': 'toko-draf.localhost:8000'}).status_code, 404)
+
+    def test_customer_can_register_with_the_same_email_in_two_stores(self):
+        first, second = Client(), Client()
+        host1, host2 = {'host': 'toko-satu.localhost'}, {'host': 'toko-dua.localhost'}
+        other_password = 'Sandikedua!74629'
+        second_data = {**self.data, 'last_name': 'Dua', 'password1': other_password, 'password2': other_password}
+        self.assertRedirects(first.post('/register/', self.data, headers=host1), '/register/verify/', fetch_redirect_response=False)
+        self.assertRedirects(second.post('/register/', second_data, headers=host2), '/register/verify/', fetch_redirect_response=False)
+        self.assertEqual(len(mail.outbox), 2)
+        first_code, second_code = [re.search(r'\b\d{6}\b', msg.body).group() for msg in mail.outbox]
+        customers = list(Customer.objects.filter(email=self.data['email']).select_related('user').order_by('store__slug'))
+        self.assertEqual(len({customer.user_id for customer in customers}), 2)
+        self.assertTrue(all(not customer.user.email for customer in customers))
+
+        wrong_store = first.post('/register/verify/', {'code': first_code}, headers=host2)
+        self.assertRedirects(wrong_store, '/login/', fetch_redirect_response=False)
+        self.assertRedirects(first.post('/register/verify/', {'code': first_code}, headers=host1), '/login/', fetch_redirect_response=False)
+        self.assertRedirects(second.post('/register/verify/', {'code': second_code}, headers=host2), '/login/', fetch_redirect_response=False)
+        repeat = Client().post('/register/', self.data, headers=host1)
+        self.assertContains(repeat, 'Email sudah dipakai di toko ini.')
+        self.assertEqual(Customer.objects.filter(email=self.data['email']).count(), 2)
+
+        credentials = {'email': self.data['email'], 'password': self.data['password1']}
+        self.assertContains(first.post('/login/', credentials, headers=host2), 'Tidak dapat masuk')
+        self.assertRedirects(first.post('/login/', credentials, headers=host1), '/', fetch_redirect_response=False)
+        self.assertContains(first.get('/', headers=host1), 'Pembeli Satu')
+        self.assertNotContains(first.get('/', headers=host2), 'Pembeli Satu')
+        self.assertRedirects(second.post('/login/', {**credentials, 'password': other_password}, headers=host2), '/', fetch_redirect_response=False)
+        self.assertContains(second.get('/', headers=host2), 'Pembeli Dua')
+        self.assertRedirects(first.post('/logout/', headers=host1), '/login/', fetch_redirect_response=False)
+        self.assertNotIn(SESSION_KEY, first.session)
+        self.assertContains(second.get('/', headers=host2), 'Pembeli Dua')
+
+    def test_verified_merchant_can_publish_draft_store_for_registration(self):
+        store = Store.objects.get(slug='toko-draf')
+        self.client.force_login(store.owner)
+        url = reverse('app:publish_store', args=[store.slug])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertRedirects(self.client.post(url), reverse('app:store_dashboard', args=[store.slug]))
+        store.refresh_from_db()
+        self.assertEqual(store.status, 'active')
+        self.assertContains(self.client.get('/register/', headers={'host': 'toko-draf.localhost'}), 'Daftar pelanggan')
+
+
+class PlatformDashboardTests(TestCase):
+    password = 'Platform-Tes!6852'
+
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.superuser = User.objects.create_superuser('platform', 'platform@example.test', cls.password)
+        cls.staff = User.objects.create_user('staff', 'staff@example.test', cls.password, is_staff=True)
+        cls.owner = User.objects.create_user('merchant', 'merchant@example.test')
+        UserProfile.objects.create(user=cls.owner, email_verified_at=timezone.now())
+        merchant = Merchant.objects.create(user=cls.owner, status='active')
+        cls.store = Store.objects.create(
+            merchant=merchant, name='Toko Aktif', slug='toko-aktif', status='active',
+        )
+        pending_owner = User.objects.create_user('pending', 'pending@example.test')
+        pending_merchant = Merchant.objects.create(user=pending_owner)
+        Store.objects.create(merchant=pending_merchant, name='Toko Draf', slug='toko-draf')
+
+    def setUp(self):
+        self.panel_url = reverse('app:admin_dashboard')
+
+    def test_platform_dashboard_uses_its_own_login_and_ignores_external_next(self):
+        login_url = reverse('app:admin_login')
+        self.assertRedirects(self.client.get(self.panel_url), login_url)
+        login_page = self.client.get(login_url)
+        self.assertContains(login_page, f'action="{login_url}"')
+        self.assertNotContains(login_page, reverse('admin:login'))
+        self.assertRedirects(self.client.post(f'{login_url}?next=https://example.test', {
+            'username': self.superuser.username,
+            'password': self.password,
+        }), self.panel_url)
+
+    def test_platform_login_rejects_staff_without_superuser_privileges(self):
+        result = self.client.post(reverse('app:admin_login'), {'username': self.staff.username, 'password': self.password})
+        self.assertTrue(result.context['form'].non_field_errors())
+        self.assertNotIn(SESSION_KEY, self.client.session)
+
+    def test_platform_logout_is_csrf_protected_and_returns_to_its_own_login(self):
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.force_login(self.superuser)
+        logout_url = reverse('app:admin_logout')
+        login_url = reverse('app:admin_login')
+        self.assertEqual(self.client.get(logout_url).status_code, 405)
+        self.assertEqual(self.client.post(logout_url).status_code, 403)
+        self.client.get(self.panel_url)
+        csrf_token = self.client.cookies[settings.CSRF_COOKIE_NAME].value
+        self.assertRedirects(self.client.post(logout_url, {'csrfmiddlewaretoken': csrf_token}), login_url)
+        self.assertRedirects(self.client.get(self.panel_url), login_url)
+
+    def test_platform_dashboard_requires_a_superuser_with_staff_access(self):
+        non_staff_superuser = get_user_model().objects.create_user('non-staff-superuser', is_superuser=True)
+        for user in (self.owner, self.staff, non_staff_superuser):
+            with self.subTest(user=user.username):
+                self.client.force_login(user)
+                self.assertEqual(self.client.get(self.panel_url).status_code, 403)
+                self.assertEqual(self.client.get(reverse('app:admin_directory', args=['pengguna'])).status_code, 403)
+                self.client.logout()
+
+        self.client.force_login(self.owner)
+        self.assertNotContains(self.client.get(reverse('app:merchant_dashboard')), f'href="{self.panel_url}"')
+
+    def test_platform_overview_uses_real_counts_and_links_only_to_its_own_panel(self):
+        self.client.force_login(self.superuser)
+        response = self.client.get(self.panel_url)
+        metrics = {item['label']: item['value'] for item in response.context['metrics']}
+        self.assertEqual(metrics, {'Toko': 2, 'Akun pengguna': 4})
+        self.assertEqual(response.context['store_counts'], {'Aktif': 1, 'Draf': 1, 'Tidak aktif': 0, 'Ditangguhkan': 0})
+        self.assertContains(response, self.store.name)
+        self.assertContains(response, f'{reverse("app:admin_directory", args=["toko"])}?q={self.store.slug}')
+        self.assertContains(response, reverse('app:admin_directory', args=['pengguna']))
+        self.assertNotContains(response, reverse('app:admin_directory', args=['merchant']))
+        self.assertNotContains(response, 'href="/admin/')
+        self.assertNotContains(response, 'action="/admin/')
+        self.assertContains(response, '/static/dashboard/components.css')
+        self.assertIn('no-store', response.headers['Cache-Control'])
+        self.assertEqual(self.client.post(self.panel_url).status_code, 405)
+
+    def test_platform_directories_support_search_and_keep_native_admin_links_out(self):
+        self.client.force_login(self.superuser)
+        for section in ('toko', 'pengguna', 'keanggotaan', 'pelanggan'):
+            with self.subTest(section=section):
+                response = self.client.get(reverse('app:admin_directory', args=[section]))
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(response, 'href="/admin/')
+        stores_url = reverse('app:admin_directory', args=['toko'])
+        response = self.client.get(stores_url, {'q': self.store.slug})
+        self.assertContains(response, self.store.name)
+        self.assertNotContains(response, 'Toko Draf')
+        self.assertEqual(list(response.context['page']), [self.store])
+        self.assertContains(response, f'<td>{self.owner.email}</td>', html=True)
+        self.assertContains(response, '<td>Active</td>', count=2, html=True)
+
+        customer_user = get_user_model().objects.create_user('customer')
+        customer = Customer.objects.create(user=customer_user, store=self.store, email='customer@example.test', status='blocked')
+        customers_url = reverse('app:admin_directory', args=['pelanggan'])
+        response = self.client.get(customers_url, {'q': customer.email})
+        self.assertEqual(list(response.context['page']), [customer])
+        self.assertContains(response, f'<td>{customer.email}</td>', html=True)
+        self.assertContains(response, f'<td>{customer.get_status_display()}</td>', html=True)
+        self.assertContains(self.client.get(customers_url, {'q': 'tanpa-hasil'}), 'Belum ada data yang cocok.')
+        users_url = reverse('app:admin_directory', args=['pengguna'])
+        self.assertContains(self.client.get(users_url, {'q': customer.email}), f'<td>{customer.email}</td>', html=True)
+
+        legacy_url = reverse('app:admin_directory', args=['merchant'])
+        self.assertRedirects(self.client.get(legacy_url, {'q': self.owner.email}), f'{stores_url}?q=merchant%40example.test')
+        self.assertEqual(self.client.get(reverse('app:admin_directory', args=['invalid'])).status_code, 404)
+
+    def test_database_rejects_adding_two_stores_to_the_same_merchant(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Store.objects.create(merchant=self.store.merchant, name='Toko Kedua', slug='toko-kedua')
+        self.assertEqual(self.store.merchant.stores.count(), 1)
+
+    def test_django_admin_explains_why_a_second_store_cannot_be_added(self):
+        self.client.force_login(self.superuser)
+        response = self.client.post(reverse('admin:app_store_add'), {
+            'merchant': self.store.merchant_id,
+            'name': 'Toko Kedua',
+            'slug': 'toko-kedua',
+            'status': 'draft',
+        })
+        self.assertContains(response, 'Merchant ini sudah memiliki satu toko.')
+        self.assertEqual(self.store.merchant.stores.count(), 1)
+
+
+class StoreProductTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.owner = User.objects.create_user('catalog-owner')
+        cls.warehouse = User.objects.create_user('catalog-warehouse')
+        other_owner = User.objects.create_user('other-owner')
+        for user in (cls.owner, cls.warehouse, other_owner):
+            UserProfile.objects.create(user=user, email_verified_at=timezone.now())
+        cls.store = Store.objects.create(merchant=Merchant.objects.create(user=cls.owner, status='active'), name='Toko Katalog', slug='toko-katalog', status='active')
+        other_store = Store.objects.create(merchant=Merchant.objects.create(user=other_owner, status='active'), name='Toko Lain', slug='toko-lain', status='active')
+        cls.foreign_product = Product.objects.create(store=other_store, nama_product='Produk toko lain', harga=10000)
+        StoreMember.objects.create(user=cls.warehouse, store=cls.store, role='warehouse')
+
+    def setUp(self):
+        self.list_url = reverse('app:product_list', args=[self.store.slug])
+        self.add_url = reverse('app:product_add', args=[self.store.slug])
+        self.data = {'nama_product': 'Tas kain', 'harga': '75000', 'harga_sale': '50000', 'status_product': 'active'}
+        self.client.force_login(self.owner)
+
+    def gambar(self, name):
+        buffer = BytesIO()
+        Image.new('RGB', (8, 8)).save(buffer, format='PNG')
+        return SimpleUploadedFile(name, buffer.getvalue(), content_type='image/png')
+
+    def test_owner_can_add_search_and_edit_product_with_multiple_images(self):
+        response = self.client.post(self.add_url, {**self.data, 'gambar': [self.gambar('a.png'), self.gambar('b.png')]})
+        self.assertRedirects(response, self.list_url)
+        product = self.store.products.get()
+        first, second = product.images.all()
+        self.assertContains(self.client.get(self.list_url, {'q': 'tas'}), first.gambar.url)
+        self.assertContains(self.client.get(self.list_url, {'q': 'absen'}), 'tidak ditemukan')
+        edit_url = reverse('app:product_edit', args=[self.store.slug, product.pk])
+        self.assertContains(self.client.get(edit_url), second.gambar.url)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(edit_url, {**self.data, 'ringkasan_singkat': 'Tas belanja', 'hapus_gambar': [first.pk]})
+        self.assertRedirects(response, edit_url)
+        product.refresh_from_db()
+        self.assertEqual(product.ringkasan_singkat, 'Tas belanja')
+        self.assertEqual(list(product.images.all()), [second])
+        self.assertFalse(default_storage.exists(first.gambar.name))
+
+    def test_invalid_second_image_and_invalid_sale_do_not_create_a_product(self):
+        invalid = SimpleUploadedFile('rusak.png', b'bukan gambar', content_type='image/png')
+        response = self.client.post(self.add_url, {**self.data, 'harga_sale': '80000', 'gambar': [self.gambar('a.png'), invalid]})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('gambar', response.context['form'].errors)
+        self.assertIn('harga_sale', response.context['form'].errors)
+        self.assertFalse(self.store.products.exists())
+
+    def test_products_and_images_from_another_store_cannot_be_edited(self):
+        product = Product.objects.create(store=self.store, nama_product='Tas kain', harga=75000)
+        foreign_image = self.foreign_product.images.create(gambar=self.gambar('foreign.png'))
+        self.assertNotContains(self.client.get(self.list_url), self.foreign_product.nama_product)
+        for store in (self.store, self.foreign_product.store):
+            with self.subTest(store=store.slug):
+                unknown_url = reverse('app:product_edit', args=[store.slug, self.foreign_product.pk])
+                self.assertEqual(self.client.get(unknown_url).status_code, 404)
+        edit_url = reverse('app:product_edit', args=[self.store.slug, product.pk])
+        response = self.client.post(edit_url, {**self.data, 'hapus_gambar': [foreign_image.pk]})
+        self.assertIn('hapus_gambar', response.context['form'].errors)
+        self.assertTrue(self.foreign_product.images.filter(pk=foreign_image.pk).exists())
+
+    def test_warehouse_can_read_catalog_and_expired_sale_uses_normal_price(self):
+        product = Product.objects.create(store=self.store, nama_product='Tas kain', harga=75000, harga_sale=50000, berakhir_pada=timezone.now() - timedelta(minutes=1))
+        self.assertEqual(product.harga_saat_ini, product.harga)
+        product.berakhir_pada = timezone.now() + timedelta(minutes=1)
+        self.assertEqual(product.harga_saat_ini, product.harga_sale)
+        self.client.force_login(self.warehouse)
+        self.assertContains(self.client.get(self.list_url), product.nama_product)
+        self.assertEqual(self.client.post(self.add_url, self.data).status_code, 403)
+        edit_url = reverse('app:product_edit', args=[self.store.slug, product.pk])
+        self.assertEqual(self.client.get(edit_url).status_code, 403)
+
+    def test_owner_can_classify_products_and_combine_catalog_filters(self):
+        category = self.store.product_categories.create(name='Aksesori')
+        other_category = self.store.product_categories.create(name='Pakaian')
+        tag = self.store.product_tags.create(name='Lokal')
+        second_tag = self.store.product_tags.create(name='Hadiah')
+        other_product = self.store.products.create(nama_product='Topi', harga=50000, kategori=other_category)
+        other_product.tags.add(tag)
+
+        response = self.client.post(self.add_url, {**self.data, 'kategori': category.pk, 'tags': [tag.pk, second_tag.pk]})
+        self.assertRedirects(response, self.list_url)
+        product = self.store.products.get(nama_product=self.data['nama_product'])
+        self.assertEqual(product.kategori, category)
+        self.assertCountEqual(product.tags.all(), [tag, second_tag])
+        response = self.client.get(self.list_url, {'kategori': category.pk, 'tag': tag.pk})
+        self.assertEqual(list(response.context['page']), [product])
+        self.assertContains(response, 'Hadiah')
+
+        edit_url = reverse('app:product_edit', args=[self.store.slug, product.pk])
+        self.assertRedirects(self.client.post(edit_url, {**self.data, 'kategori': '', 'tags': [second_tag.pk]}), edit_url)
+        product.refresh_from_db()
+        self.assertIsNone(product.kategori_id)
+        self.assertEqual(list(product.tags.all()), [second_tag])
+
+    def test_classifications_are_scoped_to_the_store(self):
+        other_store = self.foreign_product.store
+        foreign_category = other_store.product_categories.create(name='Kategori lain')
+        foreign_tag = other_store.product_tags.create(name='Tag lain')
+        response = self.client.post(self.add_url, {**self.data, 'kategori': foreign_category.pk, 'tags': [foreign_tag.pk]})
+        self.assertIn('kategori', response.context['form'].errors)
+        self.assertIn('tags', response.context['form'].errors)
+        self.assertFalse(self.store.products.exists())
+        response = self.client.get(self.list_url, {'kategori': 'invalid', 'tag': foreign_tag.pk})
+        self.assertIn('kategori', response.context['filters'].errors)
+        self.assertIn('tag', response.context['filters'].errors)
+
+        edit_url = reverse('app:product_classification_edit', args=[self.store.slug, 'tag', foreign_tag.pk])
+        self.assertEqual(self.client.post(edit_url, {'action': 'delete'}).status_code, 404)
+        self.assertTrue(ProductTag.objects.filter(pk=foreign_tag.pk).exists())
+
+        self.client.force_login(self.warehouse)
+        list_url = reverse('app:product_classification', args=[self.store.slug, 'category'])
+        self.assertEqual(self.client.post(list_url, {'name': 'Aksesori'}).status_code, 403)
+
+    def test_owner_can_manage_classifications_without_removing_products(self):
+        product = self.store.products.create(nama_product='Tas', harga=50000)
+        for kind, model in (('category', ProductCategory), ('tag', ProductTag)):
+            with self.subTest(kind=kind):
+                url = reverse('app:product_classification', args=[self.store.slug, kind])
+                model.objects.create(store=self.foreign_product.store, name='Lokal')
+                self.assertRedirects(self.client.post(url, {'name': 'Lokal'}), url)
+                item = model.objects.get(store=self.store)
+                self.assertContains(self.client.post(url, {'name': 'lokal'}), 'Nama ini sudah digunakan di toko ini.')
+                edit_url = reverse('app:product_classification_edit', args=[self.store.slug, kind, item.pk])
+                self.assertRedirects(self.client.post(edit_url, {'name': 'Buatan lokal'}), url)
+                item.refresh_from_db()
+                self.assertEqual(item.name, 'Buatan lokal')
+                if kind == 'category':
+                    product.kategori = item
+                    product.save()
+                else:
+                    product.tags.add(item)
+                self.assertRedirects(self.client.post(edit_url, {'action': 'delete'}), url)
+                product.refresh_from_db()
+                self.assertIsNone(product.kategori_id)
+                self.assertFalse(product.tags.exists())
 
 
 class MerchantAuthenticationTests(TestCase):
@@ -29,9 +372,9 @@ class MerchantAuthenticationTests(TestCase):
         cls.operator = User.objects.create_user('operator', 'operator@example.test', cls.password)
         UserProfile.objects.create(user=cls.owner, email_verified_at=timezone.now())
         UserProfile.objects.create(user=cls.operator, email_verified_at=timezone.now())
-        cls.merchant = Merchant.objects.create(user=cls.owner, status=Merchant.Status.ACTIVE)
-        cls.store = Store.objects.create(merchant=cls.merchant, name='Toko Utama', slug='toko-utama', status=Store.Status.ACTIVE)
-        cls.membership = StoreMember.objects.create(store=cls.store, user=cls.operator, role=StoreRole.ADMIN)
+        cls.merchant = Merchant.objects.create(user=cls.owner, status='active')
+        cls.store = Store.objects.create(merchant=cls.merchant, name='Toko Utama', slug='toko-utama', status='active')
+        cls.membership = StoreMember.objects.create(store=cls.store, user=cls.operator, role='admin')
 
     def setUp(self):
         self.login_url = reverse('app:login')
@@ -67,7 +410,7 @@ class MerchantAuthenticationTests(TestCase):
         self.assertNotIn(SESSION_KEY, self.client.session)
 
     def test_each_operator_role_can_sign_in(self):
-        for role in StoreRole.values:
+        for role, _ in ROLE_CHOICES:
             with self.subTest(role=role):
                 StoreMember.objects.filter(pk=self.membership.pk).update(role=role)
                 self.assertRedirects(self.submit_login(self.operator.email), self.dashboard_url)
@@ -92,53 +435,51 @@ class MerchantAuthenticationTests(TestCase):
         self.assert_login_denied(self.submit_login(self.operator.email))
 
     def test_inactive_or_suspended_merchant_denies_owner_and_operator(self):
-        for status in (Merchant.Status.INACTIVE, Merchant.Status.SUSPENDED):
+        for status in ('inactive', 'suspended'):
             with self.subTest(status=status):
                 Merchant.objects.filter(pk=self.merchant.pk).update(status=status)
                 self.assert_login_denied(self.submit_login(self.owner.email))
                 self.assert_login_denied(self.submit_login(self.operator.email))
 
     def test_inactive_suspended_or_invalid_membership_denies_operator(self):
-        for status in (StoreMember.Status.INACTIVE, StoreMember.Status.SUSPENDED):
+        for status in ('inactive', 'suspended'):
             with self.subTest(status=status):
                 StoreMember.objects.filter(pk=self.membership.pk).update(status=status)
                 self.assert_login_denied(self.submit_login(self.operator.email))
 
-        StoreMember.objects.filter(pk=self.membership.pk).update(status=StoreMember.Status.ACTIVE, role='invalid')
+        StoreMember.objects.filter(pk=self.membership.pk).update(status='active', role='invalid')
         self.assert_login_denied(self.submit_login(self.operator.email))
 
     def test_inactive_and_suspended_stores_deny_owner_and_operator(self):
-        for status in (Store.Status.INACTIVE, Store.Status.SUSPENDED):
+        for status in ('inactive', 'suspended'):
             with self.subTest(status=status):
                 Store.objects.filter(pk=self.store.pk).update(status=status)
                 self.assert_login_denied(self.submit_login(self.owner.email))
                 self.assert_login_denied(self.submit_login(self.operator.email))
 
     def test_active_owner_can_see_a_draft_store_but_operator_cannot(self):
-        Store.objects.filter(pk=self.store.pk).update(status=Store.Status.DRAFT)
+        Store.objects.filter(pk=self.store.pk).update(status='draft')
         self.assert_login_denied(self.submit_login(self.operator.email))
         self.assertRedirects(self.submit_login(self.owner.email), self.dashboard_url)
         self.assertContains(self.client.get(self.dashboard_url), self.store.name)
 
     @override_settings(DEBUG=True, ALLOW_PENDING_MERCHANT_ONBOARDING=True)
     def test_pending_merchant_only_sees_owned_draft_in_development(self):
-        Merchant.objects.filter(pk=self.merchant.pk).update(status=Merchant.Status.PENDING)
-        draft = Store.objects.create(merchant=self.merchant, name='Toko Draf', slug='toko-draf')
-        StoreMember.objects.create(store=draft, user=self.operator, role=StoreRole.ADMIN)
+        Merchant.objects.filter(pk=self.merchant.pk).update(status='pending')
+        Store.objects.filter(pk=self.store.pk).update(status='draft')
         self.assert_login_denied(self.submit_login(self.operator.email))
         self.assertRedirects(self.submit_login(self.owner.email), self.dashboard_url)
         response = self.client.get(self.dashboard_url)
-        self.assertContains(response, 'Toko Draf')
+        self.assertContains(response, self.store.name)
         self.assertContains(response, 'hanya tersedia untuk onboarding')
-        self.assertNotContains(response, self.store.name)
-        draft.refresh_from_db()
+        self.store.refresh_from_db()
         self.merchant.refresh_from_db()
-        self.assertEqual(draft.status, Store.Status.DRAFT)
-        self.assertEqual(self.merchant.status, Merchant.Status.PENDING)
+        self.assertEqual(self.store.status, 'draft')
+        self.assertEqual(self.merchant.status, 'pending')
 
     def test_pending_merchant_cannot_sign_in_when_onboarding_exception_disabled(self):
-        Merchant.objects.filter(pk=self.merchant.pk).update(status=Merchant.Status.PENDING)
-        Store.objects.filter(pk=self.store.pk).update(status=Store.Status.DRAFT)
+        Merchant.objects.filter(pk=self.merchant.pk).update(status='pending')
+        Store.objects.filter(pk=self.store.pk).update(status='draft')
         with override_settings(DEBUG=True, ALLOW_PENDING_MERCHANT_ONBOARDING=False):
             self.assert_login_denied(self.submit_login(self.owner.email))
         with override_settings(DEBUG=False, ALLOW_PENDING_MERCHANT_ONBOARDING=True):
@@ -146,10 +487,37 @@ class MerchantAuthenticationTests(TestCase):
 
     def test_customer_only_cannot_sign_in_or_open_dashboard(self):
         customer = get_user_model().objects.create_user('customer', 'customer@example.test', self.password)
-        Customer.objects.create(user=customer, store=self.store)
+        Customer.objects.create(user=customer, store=self.store, email=customer.email)
         self.assert_login_denied(self.submit_login(customer.email))
         self.client.force_login(customer)
         self.assertEqual(self.client.get(self.dashboard_url).status_code, 403)
+
+    def test_email_and_user_uniqueness_for_store_customers(self):
+        User = get_user_model()
+        other_merchant = Merchant.objects.create(user=User.objects.create_user('other-customer-store-owner'))
+        other_store = Store.objects.create(merchant=other_merchant, name='Toko Sebelah', slug='toko-sebelah')
+        first = User.objects.create_user('customer-a', password='password-for-shop-a')
+        second = User.objects.create_user('customer-b', password='password-for-shop-b')
+        customer = Customer.objects.create(user=first, store=self.store, email='  Pembeli@Example.test ')
+        other_customer = Customer.objects.create(user=second, store=other_store, email='pembeli@example.test')
+
+        self.assertEqual(customer.email, other_customer.email)
+        self.assertNotEqual(customer.user_id, other_customer.user_id)
+        self.assertFalse(second.check_password('password-for-shop-a'))
+
+        third = User.objects.create_user('customer-c')
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Customer.objects.create(user=third, store=self.store, email='PEMBELI@example.test')
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Customer.objects.create(user=first, store=other_store, email='lain@example.test')
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Customer.objects.filter(pk=other_customer.pk).update(email='PEMBELI@example.test')
+
+    def test_customer_email_matching_the_merchant_does_not_interfere_with_login(self):
+        customer = get_user_model().objects.create_user('buyer', self.owner.email, 'password-for-buyer')
+        Customer.objects.create(user=customer, store=self.store, email=self.owner.email)
+        self.assert_login_denied(self.submit_login(self.owner.email, password='password-for-buyer'))
+        self.assertRedirects(self.submit_login(self.owner.email), self.dashboard_url)
 
     def test_platform_superuser_keeps_username_login_without_merchant_access(self):
         admin = get_user_model().objects.create_superuser('platform-admin', 'platform@example.test', self.password)
@@ -171,46 +539,45 @@ class MerchantAuthenticationTests(TestCase):
         )
         self.assertEqual(self.client.get(self.dashboard_url).status_code, 403)
         admin_page = self.client.get(admin_index_url)
-        self.assertContains(admin_page, '/static/administration/admin.css')
-        self.assertContains(admin_page, 'Admin platform')
+        self.assertContains(admin_page, f'action="{reverse("admin:logout")}"')
+        self.assertEqual(admin_page.wsgi_request.user, admin)
 
     def test_anonymous_dashboard_access_redirects_to_login(self):
         self.assertRedirects(self.client.get(self.dashboard_url), f'{self.login_url}?next={self.dashboard_url}')
 
-    def test_dashboard_only_lists_owned_and_valid_member_stores(self):
+    def test_owner_dashboard_lists_only_its_store_even_with_another_membership(self):
         User = get_user_model()
         other_owner = User.objects.create_user('other', 'other@example.test')
-        other_merchant = Merchant.objects.create(user=other_owner, status=Merchant.Status.ACTIVE)
-        operator_store = Store.objects.create(merchant=other_merchant, name='Toko Tim', slug='toko-tim', status=Store.Status.ACTIVE)
-        foreign_store = Store.objects.create(merchant=other_merchant, name='Toko Rahasia', slug='toko-rahasia', status=Store.Status.ACTIVE)
-        draft = Store.objects.create(merchant=self.merchant, name='Draf Kedua', slug='draf-kedua')
-        StoreMember.objects.create(store=operator_store, user=self.owner, role=StoreRole.FINANCE)
-        StoreMember.objects.create(store=foreign_store, user=self.owner, role=StoreRole.ADMIN, status=StoreMember.Status.SUSPENDED)
-        StoreMember.objects.create(store=foreign_store, user=self.operator, role=StoreRole.ADMIN)
-        Customer.objects.create(store=foreign_store, user=self.owner)
+        other_merchant = Merchant.objects.create(user=other_owner, status='active')
+        operator_store = Store.objects.create(merchant=other_merchant, name='Toko Tim', slug='toko-tim', status='active')
+        StoreMember.objects.create(store=operator_store, user=self.owner, role='admin')
 
         self.assertRedirects(self.submit_login(self.owner.email), self.dashboard_url)
-        response = self.client.get(self.dashboard_url, {'store': foreign_store.pk, 'role': StoreRole.ADMIN})
+        response = self.client.get(self.dashboard_url, {'store': operator_store.pk, 'role': 'admin'})
+        self.assertEqual(response.context['stores'], [self.store])
         self.assertContains(response, self.store.name)
-        self.assertContains(response, operator_store.name)
-        self.assertContains(response, draft.name)
-        self.assertNotContains(response, foreign_store.name)
-        self.assertFalse(accessible_stores(self.owner).filter(pk=foreign_store.pk).exists())
+        self.assertNotContains(response, operator_store.name)
+        self.assertNotContains(response, 'Pilih toko')
+        self.assertEqual(self.client.get(reverse('app:store_dashboard', args=[operator_store.slug])).status_code, 404)
+        self.assertFalse(accessible_stores(self.owner).filter(pk=operator_store.pk).exists())
 
     def test_revoked_membership_is_revalidated_after_login(self):
         self.assertRedirects(self.submit_login(self.operator.email), self.dashboard_url)
-        StoreMember.objects.filter(pk=self.membership.pk).update(status=StoreMember.Status.SUSPENDED)
+        StoreMember.objects.filter(pk=self.membership.pk).update(status='suspended')
         self.assertEqual(self.client.get(self.dashboard_url).status_code, 403)
         self.assertEqual(self.client.get(self.login_url).status_code, 200)
 
-    def test_store_switcher_displays_only_the_selected_stores_data(self):
+    def test_operator_can_switch_between_stores_managed_by_different_merchants(self):
         User = get_user_model()
         first = User.objects.create_user('first-customer', 'first-store@example.test')
         second = User.objects.create_user('second-customer', 'second-store@example.test')
-        other_store = Store.objects.create(merchant=self.merchant, name='Toko Kedua', slug='toko-kedua')
-        Customer.objects.create(user=first, store=self.store)
-        Customer.objects.create(user=second, store=other_store)
-        self.client.force_login(self.owner)
+        other_owner = User.objects.create_user('other-owner', 'other-owner@example.test')
+        other_merchant = Merchant.objects.create(user=other_owner, status='active')
+        other_store = Store.objects.create(merchant=other_merchant, name='Toko Kedua', slug='toko-kedua', status='active')
+        StoreMember.objects.create(store=other_store, user=self.operator, role='customer_support')
+        Customer.objects.create(user=first, store=self.store, email=first.email)
+        Customer.objects.create(user=second, store=other_store, email=second.email)
+        self.client.force_login(self.operator)
 
         page = self.client.get(reverse('app:store_dashboard', args=[other_store.slug]))
         self.assertEqual(page.context['store'], other_store)
@@ -221,23 +588,23 @@ class MerchantAuthenticationTests(TestCase):
 
     def test_store_dashboard_sections_require_the_expected_role(self):
         customer = get_user_model().objects.create_user('private-customer', 'private-customer@example.test')
-        Customer.objects.create(user=customer, store=self.store)
-        invitation = StoreInvitation(store=self.store, email='invite@example.test', role=StoreRole.FINANCE)
+        Customer.objects.create(user=customer, store=self.store, email=customer.email)
+        invitation = StoreInvitation(store=self.store, email='invite@example.test', role='finance')
         invitation.generate_token()
         invitation.save()
         urls = {name: reverse(f'app:dashboard_{name}', args=[self.store.slug]) for name in ('settings', 'customers')}
         self.client.force_login(self.operator)
 
-        for role in StoreRole.values:
+        for role, role_label in ROLE_CHOICES:
             with self.subTest(role=role):
                 StoreMember.objects.filter(pk=self.membership.pk).update(role=role)
                 page = self.client.get(self.dashboard_url)
-                self.assertContains(page, StoreRole(role).label)
-                can_view_customers = role in (StoreRole.ADMIN, StoreRole.CUSTOMER_SUPPORT)
+                self.assertContains(page, role_label)
+                can_view_customers = role in ('admin', 'customer_support')
                 self.assertEqual(customer.email in page.content.decode(), can_view_customers)
                 self.assertEqual(self.client.get(urls['customers']).status_code, 200 if can_view_customers else 403)
-                self.assertEqual(self.client.get(urls['settings']).status_code, 200 if role == StoreRole.ADMIN else 403)
-                if role == StoreRole.ADMIN:
+                self.assertEqual(self.client.get(urls['settings']).status_code, 200 if role == 'admin' else 403)
+                if role == 'admin':
                     metrics = {metric['label']: metric['value'] for metric in page.context['metrics']}
                     self.assertEqual(metrics, {'Pelanggan': 1, 'Pelanggan aktif': 1, 'Operator aktif': 1, 'Undangan terbuka': 1})
 
@@ -261,9 +628,11 @@ class MerchantAuthenticationTests(TestCase):
         ):
             with self.subTest(label=label):
                 self.assertContains(response, f'<span class="workspace-nav-pending"><i class="ri-{icon}-line" aria-hidden="true"></i> <span class="workspace-nav-label">{label}</span></span>', html=True)
-        for label in ('Semua Produk', 'Kategori', 'Tag', 'Brand'):
-            with self.subTest(label=label):
-                self.assertContains(response, f'<span class="workspace-nav-pending">{label}</span>', html=True)
+        self.assertContains(response, f'<a href="{reverse("app:product_list", args=[self.store.slug])}">Semua Produk</a>', html=True)
+        for kind, label in (('category', 'Kategori'), ('tag', 'Tag')):
+            url = reverse('app:product_classification', args=[self.store.slug, kind])
+            self.assertContains(response, f'<a href="{url}">{label}</a>', html=True)
+        self.assertContains(response, '<span class="workspace-nav-pending">Brand</span>', html=True)
         self.assertContains(
             response,
             f'<a href="{reverse("app:dashboard_settings", args=[self.store.slug])}" title="Pengaturan"><i class="ri-settings-3-line" aria-hidden="true"></i> <span class="workspace-nav-label">Pengaturan</span></a>',
@@ -272,7 +641,7 @@ class MerchantAuthenticationTests(TestCase):
 
     def test_customer_profile_never_exposes_merchant_navigation(self):
         customer = get_user_model().objects.create_user('customer-profile', 'customer-profile@example.test', self.password)
-        Customer.objects.create(user=customer, store=self.store)
+        Customer.objects.create(user=customer, store=self.store, email=customer.email)
         profile_url = reverse('app:profile')
         self.assertRedirects(self.client.get(profile_url), f'{self.login_url}?next={profile_url}')
         self.client.force_login(customer)
@@ -318,8 +687,8 @@ class MerchantAuthenticationTests(TestCase):
 
     def test_cross_store_urls_and_settings_post_are_blocked(self):
         other_owner = get_user_model().objects.create_user('foreign-owner', 'foreign-owner@example.test')
-        other_merchant = Merchant.objects.create(user=other_owner, status=Merchant.Status.ACTIVE)
-        foreign_store = Store.objects.create(merchant=other_merchant, name='Toko Asing', slug='toko-asing', status=Store.Status.ACTIVE)
+        other_merchant = Merchant.objects.create(user=other_owner, status='active')
+        foreign_store = Store.objects.create(merchant=other_merchant, name='Toko Asing', slug='toko-asing', status='active')
         self.client.force_login(self.owner)
 
         for name in ('store_dashboard', 'dashboard_customers', 'dashboard_settings'):
@@ -339,7 +708,7 @@ class MerchantAuthenticationTests(TestCase):
             'email': 'kontak@example.test',
             'description': 'Deskripsi baru',
             'phone': '+6281234567890',
-            'status': Store.Status.SUSPENDED,
+            'status': 'suspended',
             'merchant': '9999',
             'slug': 'subdomain-baru',
         }
@@ -352,23 +721,25 @@ class MerchantAuthenticationTests(TestCase):
         self.assertEqual(self.store.name, data['name'])
         self.assertEqual(self.store.email, data['email'])
         self.assertEqual(self.store.slug, 'toko-utama')
-        self.assertEqual(self.store.status, Store.Status.ACTIVE)
+        self.assertEqual(self.store.status, 'active')
         self.assertEqual(self.store.merchant, self.merchant)
         self.assertEqual(self.operator.email, 'operator@example.test')
 
-        StoreMember.objects.filter(pk=self.membership.pk).update(role=StoreRole.FINANCE)
+        StoreMember.objects.filter(pk=self.membership.pk).update(role='finance')
         self.assertEqual(self.client.post(url, {**data, 'name': 'Perubahan ditolak'}).status_code, 403)
         self.store.refresh_from_db()
         self.assertEqual(self.store.name, 'Toko Baru')
 
     def test_customer_search_and_pagination_stay_scoped_to_selected_store(self):
         User = get_user_model()
-        other_store = Store.objects.create(merchant=self.merchant, name='Toko Cadangan', slug='toko-cadangan')
+        other_owner = User.objects.create_user('other-owner', 'other-owner@example.test')
+        other_merchant = Merchant.objects.create(user=other_owner)
+        other_store = Store.objects.create(merchant=other_merchant, name='Toko Cadangan', slug='toko-cadangan')
         for number in range(21):
             person = User.objects.create_user(f'client{number}', f'hasil{number}@example.test')
-            Customer.objects.create(user=person, store=self.store)
+            Customer.objects.create(user=person, store=self.store, email=person.email)
         foreign_person = User.objects.create_user('foreign-client', 'hasil-luar@example.test')
-        Customer.objects.create(user=foreign_person, store=other_store)
+        Customer.objects.create(user=foreign_person, store=other_store, email=foreign_person.email)
         self.client.force_login(self.owner)
 
         url = reverse('app:dashboard_customers', args=[self.store.slug])
@@ -457,8 +828,8 @@ class MerchantAuthenticationTests(TestCase):
         response = self.client.post(register_url, {**registration, 'password1': self.password, 'password2': self.password, 'terms': 'on'})
         self.assertRedirects(response, reverse('app:confirm_email'))
         store = Store.objects.get(slug=registration['slug'])
-        self.assertEqual(store.status, Store.Status.DRAFT)
-        self.assertEqual(store.merchant.status, Merchant.Status.PENDING)
+        self.assertEqual(store.status, 'draft')
+        self.assertEqual(store.merchant.status, 'pending')
         self.assertTrue(store.owner.check_password(self.password))
         self.assertIsNotNone(store.owner.profile.terms_accepted_at)
 
@@ -505,8 +876,8 @@ class MerchantEmailVerificationTests(TestCase):
         return SimpleUploadedFile('logo.png', image.getvalue(), content_type='image/png')
 
     def test_registration_uses_one_form_and_two_urls(self):
-        self.assertEqual(self.register_url, '/register/')
-        self.assertEqual(self.confirm_url, '/register/verify/')
+        self.assertEqual(self.register_url, '/merchant/register/')
+        self.assertEqual(self.confirm_url, '/merchant/register/verify/')
         for path in ('/register/password/', '/register/success/', '/verify-email/', '/verify-email/resend/'):
             with self.subTest(path=path), self.assertRaises(Resolver404):
                 resolve(path)
@@ -641,9 +1012,9 @@ class MerchantEmailVerificationTests(TestCase):
         user.profile.refresh_from_db()
         user.merchant.refresh_from_db()
         self.assertIsNotNone(user.profile.email_verified_at)
-        self.assertEqual(user.merchant.status, Merchant.Status.ACTIVE)
+        self.assertEqual(user.merchant.status, 'active')
         self.assertIsNotNone(user.merchant.activated_at)
-        self.assertEqual(user.merchant.stores.get().status, Store.Status.DRAFT)
+        self.assertEqual(user.merchant.stores.get().status, 'draft')
         self.assertRedirects(self.client.post(self.confirm_url, {'code': code}), self.confirm_url)
         self.assertRedirects(
             self.client.post(self.login_url, {'email': user.email, 'password': self.password}),
@@ -718,10 +1089,10 @@ class MerchantEmailVerificationTests(TestCase):
     def test_operator_can_request_verification_without_a_profile(self):
         User = get_user_model()
         owner = User.objects.create_user('active-owner', 'active-owner@example.test')
-        merchant = Merchant.objects.create(user=owner, status=Merchant.Status.ACTIVE)
-        store = Store.objects.create(merchant=merchant, name='Toko Operator', slug='toko-operator', status=Store.Status.ACTIVE)
+        merchant = Merchant.objects.create(user=owner, status='active')
+        store = Store.objects.create(merchant=merchant, name='Toko Operator', slug='toko-operator', status='active')
         operator = User.objects.create_user('new-operator', 'new-operator@example.test', self.password)
-        StoreMember.objects.create(store=store, user=operator, role=StoreRole.FINANCE)
+        StoreMember.objects.create(store=store, user=operator, role='finance')
         credentials = {'email': operator.email, 'password': self.password}
 
         with self.captureOnCommitCallbacks(execute=True):
@@ -737,7 +1108,7 @@ class MerchantEmailVerificationTests(TestCase):
             'app.services.verification', level='WARNING',
         ):
             user = self.register()
-        self.assertEqual(user.merchant.status, Merchant.Status.PENDING)
+        self.assertEqual(user.merchant.status, 'pending')
         self.assertIsNone(user.profile.email_verified_at)
 
         cache.clear()

@@ -1,0 +1,35 @@
+{% extends 'base/base_auth.html' %}
+
+{% block title %}Masuk Admin Platform | Storeku.id{% endblock %}
+
+{% block auth_sidebar_content %}
+<h1>Admin Platform</h1>
+<p>Akses operasional Storeku.id untuk superuser.</p>
+{% endblock %}
+
+{% block auth_content %}
+<div class="auth-heading">
+    <h2>Masuk ke panel admin</h2>
+    <p>Gunakan username akun superuser Anda.</p>
+</div>
+
+<form action="{% url 'app:admin_login' %}" method="post" class="auth-form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="form-group">
+        <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
+        {{ form.username }}
+        {{ form.username.errors }}
+    </div>
+    <div class="form-group">
+        <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+        <div class="password-wrapper">
+            {{ form.password }}
+            <button type="button" class="password-toggle" data-target="{{ form.password.id_for_label }}"
+                    aria-label="Tampilkan password" aria-pressed="false">Lihat</button>
+        </div>
+        {{ form.password.errors }}
+    </div>
+    <button class="btn btn-primary" type="submit">Masuk</button>
+</form>
+{% endblock %}

@@ -1,9 +1,12 @@
 
 from django import forms
 from django.contrib.auth import get_user_model
-from django.core.files.uploadedfile import UploadedFile
-from app.models import Store, phone_validator
+from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.password_validation import validate_password
+from django.core.files.uploadedfile import UploadedFile
+
+from app.models import Product, ProductCategory, ProductImage, ProductTag, Store, phone_validator
+from .decorators_admin import is_platform_admin
 
 User = get_user_model()
 
@@ -21,6 +24,12 @@ class LoginForm(forms.Form):
     email = forms.EmailField(label='Alamat email', max_length=254, widget=forms.EmailInput(attrs={'placeholder': 'nama@email.com', 'autocomplete': 'username'}))
     password = forms.CharField(label='Password', strip=False, widget=forms.PasswordInput(attrs={'placeholder': 'Masukkan password', 'autocomplete': 'current-password'}))
     remember_me = forms.BooleanField(label='Ingat saya', required=False)
+
+
+class PlatformLoginForm(AuthenticationForm):
+    def confirm_login_allowed(self, user):
+        if not is_platform_admin(user):
+            raise self.get_invalid_login_error()
 
 
 class VerifyEmailForm(forms.Form):
@@ -53,7 +62,7 @@ class StoreRegisterForm(forms.ModelForm):
     def clean_email(self):
         email = self.cleaned_data['email'].strip().lower()
 
-        if User.objects.filter(email__iexact=email).exists():
+        if User.objects.filter(email__iexact=email, customer__isnull=True).exists():
             raise forms.ValidationError('Email sudah terdaftar. Masuk atau lanjutkan verifikasi email.', code='email_in_use')
 
         return email
@@ -111,3 +120,83 @@ class AccountDetailsForm(forms.ModelForm):
             'first_name': forms.TextInput(attrs={'autocomplete': 'given-name'}),
             'last_name': forms.TextInput(attrs={'autocomplete': 'family-name'}),
         }
+
+
+class MultipleProductImages(forms.FileInput):
+    allow_multiple_selected = True
+
+    def value_from_datadict(self, data, files, name):
+        return super().value_from_datadict(data, files, name) or None
+
+
+class ProductImagesField(forms.ImageField):
+    def clean(self, data, initial=None):
+        images = []
+        for upload in data or []:
+            if upload.size > 5 * 1024 * 1024:
+                raise forms.ValidationError('Ukuran setiap gambar maksimal 5 MB.')
+
+            image = super().clean(upload)
+            extension = {'JPEG': 'jpg', 'PNG': 'png', 'WEBP': 'webp'}.get(image.image.format)
+            if extension is None:
+                raise forms.ValidationError('Gunakan gambar JPG, PNG, atau WebP.')
+            image.name = f'gambar.{extension}'
+            images.append(image)
+        return images
+
+
+class ProductForm(forms.ModelForm):
+    gambar = ProductImagesField(label='Tambahkan gambar', required=False, help_text='Pilih satu atau beberapa gambar JPG, PNG, atau WebP. Maksimal 5 MB per gambar.', widget=MultipleProductImages(attrs={'accept': 'image/jpeg,image/png,image/webp'}))
+    hapus_gambar = forms.ModelMultipleChoiceField(queryset=ProductImage.objects.none(), required=False, widget=forms.MultipleHiddenInput)
+
+    class Meta:
+        model = Product
+        fields = ('nama_product', 'ringkasan_singkat', 'deskripsi', 'kategori', 'tags', 'harga', 'harga_sale', 'berakhir_pada', 'status_product')
+        widgets = {
+            'deskripsi': forms.Textarea(attrs={'rows': 5}),
+            'berakhir_pada': forms.DateTimeInput(format='%Y-%m-%dT%H:%M', attrs={'type': 'datetime-local'}),
+            'tags': forms.CheckboxSelectMultiple,
+        }
+        help_texts = {
+            'berakhir_pada': 'Biarkan kosong jika harga sale berlaku tanpa batas waktu.',
+        }
+
+    def __init__(self, *args, store, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.store = store
+        self.fields['kategori'].queryset = store.product_categories.all()
+        self.fields['tags'].queryset = store.product_tags.all()
+        if not self.instance._state.adding:
+            self.fields['hapus_gambar'].queryset = self.instance.images.all()
+
+
+class ProductFilterForm(forms.Form):
+    kategori = forms.ModelChoiceField(label='Kategori', queryset=ProductCategory.objects.none(), empty_label='Semua kategori', required=False)
+    tag = forms.ModelChoiceField(label='Tag', queryset=ProductTag.objects.none(), empty_label='Semua tag', required=False)
+
+    def __init__(self, *args, store, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['kategori'].queryset = store.product_categories.all()
+        self.fields['tag'].queryset = store.product_tags.all()
+
+
+class ProductClassificationForm(forms.ModelForm):
+    class Meta:
+        fields = ('name',)
+
+    def clean_name(self):
+        name = self.cleaned_data['name']
+        existing = self._meta.model.objects.filter(store=self.instance.store, name__iexact=name)
+        if existing.exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError('Nama ini sudah digunakan di toko ini.')
+        return name
+
+
+class ProductCategoryForm(ProductClassificationForm):
+    class Meta(ProductClassificationForm.Meta):
+        model = ProductCategory
+
+
+class ProductTagForm(ProductClassificationForm):
+    class Meta(ProductClassificationForm.Meta):
+        model = ProductTag

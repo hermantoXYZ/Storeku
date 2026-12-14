@@ -82,7 +82,7 @@
 
 .customer-search label, .store-settings-field > label { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 650; }
 .customer-search-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.customer-search input, .store-settings-field input:not([type="checkbox"]), .store-settings-field textarea {
+.customer-search input, .store-settings-field input:not([type="checkbox"]), .store-settings-field textarea, .store-settings-field select {
     display: block;
     width: 100%;
     min-width: 0;
@@ -118,6 +118,15 @@
 .profile-actions { justify-content: flex-start; }
 .profile-field-help { margin-top: 5px; color: var(--text-secondary); font-size: 12px; }
 .profile-field-help ul { padding-inline-start: 15px; }
+
+.product-heading { flex-wrap: wrap; }
+.product-add { margin-left: auto; }
+.product-name { display: flex; align-items: center; gap: 10px; }
+.product-cover { flex: none; border-radius: 6px; object-fit: cover; }
+.product-gallery { display: flex; flex-wrap: wrap; gap: 12px; min-width: 0; margin-bottom: 16px; padding: 10px 0; border: 0; }
+.product-gallery-item { display: grid; gap: 4px; font-size: 13px; }
+.product-tag-options { min-width: 0; max-height: 170px; overflow: auto; padding: 0 6px 6px; border: 1px solid var(--border); border-radius: 8px; }
+.product-tag-options legend { padding-inline: 4px; font-size: 13px; font-weight: 650; }
 
 @media (max-width: 760px) {
     .dashboard-panels { grid-template-columns: minmax(0, 1fr); }

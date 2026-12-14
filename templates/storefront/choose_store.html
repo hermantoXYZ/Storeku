@@ -1,0 +1,14 @@
+{% extends 'storefront/base.html' %}
+
+{% block auth_content %}
+<h1>Pilih toko</h1>
+<p>Pilih toko tempat Anda ingin membuat akun pelanggan.</p>
+<ul>
+    {% for name, url in stores %}
+        <li><a href="{{ url }}">{{ name }}</a></li>
+    {% empty %}
+        <li>Belum ada toko yang dipublikasikan.</li>
+    {% endfor %}
+</ul>
+<p class="auth-bottom"><a href="{% url 'app:register' %}">Buat toko sebagai merchant</a></p>
+{% endblock %}

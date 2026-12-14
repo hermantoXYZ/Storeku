@@ -24,9 +24,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = 'django-insecure-3@qam^botwg2n3^bz!#miewk%$u2)af@+b3_-cgi7!0h_ocfms'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DJANGO_DEBUG', 'true').lower() in ('1', 'true')
 
-ALLOWED_HOSTS = []
+STOREFRONT_DOMAIN = os.environ.get('STOREFRONT_DOMAIN', 'localhost' if DEBUG else 'storeku.id').lower()
+ALLOWED_HOSTS = ['.' + STOREFRONT_DOMAIN, '127.0.0.1', '[::1]'] if DEBUG else ['.' + STOREFRONT_DOMAIN]
 
 
 # Application definition
@@ -43,6 +44,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'app.storefront.StorefrontMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -119,6 +121,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 AUTHENTICATION_BACKENDS = [
     'app.backends.EmailBackend',
+    'app.backends.CustomerEmailBackend',
     'django.contrib.auth.backends.ModelBackend',
 ]
 

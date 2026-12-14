@@ -30,7 +30,7 @@
                     {% for customer in page %}
                         <tr>
                             <th scope="row">{{ customer.full_name }}</th>
-                            <td>{{ customer.email|default:'—' }}</td>
+                            <td>{{ customer.email }}</td>
                             <td>
                                 {% if customer.status == 'blocked' %}Diblokir{% elif customer.is_active %}Aktif{% else %}Tidak aktif{% endif %}
                             </td>

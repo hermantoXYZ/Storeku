@@ -1,0 +1,66 @@
+{% extends 'base/base_dashboard.html' %}
+
+{% block title %}{{ label }} produk | Storeku.id{% endblock %}
+{% block section_name %}{{ label }}{% endblock %}
+
+{% block dashboard_content %}
+<header class="workspace-page-heading">
+    <span class="workspace-icon-tile"><i class="{% if kind == 'category' %}ri-folder-3-line{% else %}ri-price-tag-3-line{% endif %}" aria-hidden="true"></i></span>
+    <div>
+        <h1>{{ label }} produk</h1>
+        <p>{{ store.name }}</p>
+    </div>
+</header>
+
+<div class="dashboard-panels">
+    <section class="workspace-card">
+        <h2>{% if entry %}Edit{% else %}Tambah{% endif %} {{ label|lower }}</h2>
+        <form method="post" class="store-settings-form">
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            <div class="store-settings-fields">
+                <div class="store-settings-field store-settings-wide">
+                    {{ form.name.label_tag }}
+                    {{ form.name }}
+                    {{ form.name.errors }}
+                </div>
+            </div>
+            <div class="store-settings-actions">
+                {% if entry %}<a href="{% url 'app:product_classification' store.slug kind %}">Batal edit</a>{% endif %}
+                <button type="submit" class="btn workspace-primary">Simpan {{ label|lower }}</button>
+            </div>
+        </form>
+        {% if entry %}
+            <details class="store-settings-actions">
+                <summary>Hapus {{ label|lower }}</summary>
+                <form method="post">
+                    {% csrf_token %}
+                    <p>Penghapusan juga melepas {{ label|lower }} ini dari semua produk yang menggunakannya.</p>
+                    <button type="submit" class="btn" name="action" value="delete">Ya, hapus {{ label|lower }}</button>
+                </form>
+            </details>
+        {% endif %}
+    </section>
+
+    <section class="workspace-card">
+        <h2>Daftar {{ label|lower }}</h2>
+        <ul class="recent-customers">
+            {% for item in page %}
+                <li>
+                    <div>{{ item.name }}</div>
+                    <a class="workspace-text-link" href="{% url 'app:product_classification_edit' store.slug kind item.pk %}" aria-label="Edit {{ item.name }}">Edit</a>
+                </li>
+            {% empty %}
+                <li class="workspace-empty">Belum ada {{ label|lower }}.</li>
+            {% endfor %}
+        </ul>
+        {% if page.has_other_pages %}
+            <nav class="workspace-pagination" aria-label="Halaman {{ label|lower }}">
+                {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Sebelumnya</a>{% endif %}
+                <span>{{ page.number }} dari {{ page.paginator.num_pages }}</span>
+                {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Berikutnya</a>{% endif %}
+            </nav>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

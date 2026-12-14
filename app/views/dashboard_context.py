@@ -1,7 +1,6 @@
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 
-from app.models import Merchant, Store, StoreRole
 from app.permissions import accessible_stores, active_store_memberships
 
 
@@ -12,7 +11,7 @@ def dashboard_context(user, store_slug, section, *, require_store=True):
         if store is None:
             raise Http404
     elif stores:
-        store = min(stores, key=lambda item: (item.merchant.user_id != user.pk, item.status != Store.Status.ACTIVE))
+        store = stores[0]
     elif require_store:
         raise PermissionDenied
     else:
@@ -23,13 +22,14 @@ def dashboard_context(user, store_slug, section, *, require_store=True):
         role = None
         role_label = 'Pemilik toko'
     else:
-        role = active_store_memberships(user).filter(store=store).values_list('role', flat=True).first()
-        if role is None:
+        membership = active_store_memberships(user).filter(store=store).first()
+        if membership is None:
             raise PermissionDenied
-        role_label = StoreRole(role).label
+        role = membership.role
+        role_label = membership.get_role_display()
 
-    merchant_active = store.merchant.status == Merchant.Status.ACTIVE
-    can_manage_store = merchant_active and (is_owner or role == StoreRole.ADMIN)
+    merchant_active = store.merchant.status == 'active'
+    can_manage_store = merchant_active and (is_owner or role == 'admin')
     return {
         'stores': stores,
         'store': store,
@@ -37,8 +37,9 @@ def dashboard_context(user, store_slug, section, *, require_store=True):
         'role_label': role_label,
         'section': section,
         'can_manage_store': can_manage_store,
-        'can_view_customers': can_manage_store or (merchant_active and role == StoreRole.CUSTOMER_SUPPORT),
+        'can_view_products': can_manage_store or (merchant_active and role == 'warehouse'),
+        'can_view_customers': can_manage_store or (merchant_active and role == 'customer_support'),
         'has_pending_store': not merchant_active,
-        'store_status': 'Aktif' if store.status == Store.Status.ACTIVE else 'Draf',
+        'store_status': 'Aktif' if store.status == 'active' else 'Draf',
     }
 

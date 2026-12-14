@@ -1,16 +1,18 @@
-<aside class="workspace-sidebar" id="workspace-sidebar" aria-label="Menu toko">
+<aside class="workspace-sidebar" id="workspace-sidebar" aria-label="{% if is_platform_dashboard %}Menu platform{% else %}Menu toko{% endif %}">
     <div class="workspace-sidebar-header">
         {% include 'dashboard/brand.html' %}
         <button type="button" class="workspace-sidebar-button workspace-sidebar-collapse" data-sidebar-collapse aria-controls="workspace-navigation" aria-expanded="true" aria-label="Ciutkan sidebar" title="Ciutkan sidebar" hidden>
             <i class="ri-arrow-left-double-line" aria-hidden="true"></i>
         </button>
-        <button type="button" class="workspace-sidebar-button workspace-sidebar-close" data-sidebar-close aria-label="Tutup menu toko" hidden>
+        <button type="button" class="workspace-sidebar-button workspace-sidebar-close" data-sidebar-close aria-label="{% if is_platform_dashboard %}Tutup menu platform{% else %}Tutup menu toko{% endif %}" hidden>
             <i class="ri-close-line" aria-hidden="true"></i>
         </button>
     </div>
     <div class="workspace-navigation" id="workspace-navigation">
         <nav class="workspace-nav" aria-label="Navigasi dashboard">
-            {% if store %}
+            {% if is_platform_dashboard %}
+                {% include 'dashboard/admin_navigation.html' %}
+            {% elif store %}
                 <h2>Utama</h2>
                 <ul>
                     <li><a href="{% url 'app:store_dashboard' store.slug %}"{% if section == 'overview' %} aria-current="page"{% endif %} title="Beranda"><i class="ri-home-5-line" aria-hidden="true"></i> <span class="workspace-nav-label">Beranda</span></a></li>
@@ -25,12 +27,21 @@
                     <ul>
                         {% if can_manage_store or store_role == 'warehouse' or has_pending_store %}
                             <li>
-                                <details class="workspace-nav-group" data-sidebar-group>
+                                <details class="workspace-nav-group" data-sidebar-group{% if section == 'products' or section == 'product_classification' %} open{% endif %}>
                                     <summary title="Produk"><i class="ri-box-3-line" aria-hidden="true"></i> <span class="workspace-nav-label">Produk</span> <i class="ri-arrow-down-s-line workspace-nav-chevron" aria-hidden="true"></i></summary>
                                     <ul>
-                                        <li><span class="workspace-nav-pending">Semua Produk</span></li>
-                                        <li><span class="workspace-nav-pending">Kategori</span></li>
-                                        <li><span class="workspace-nav-pending">Tag</span></li>
+                                        {% if can_view_products %}
+                                            <li><a href="{% url 'app:product_list' store.slug %}"{% if section == 'products' %} aria-current="page"{% endif %}>Semua Produk</a></li>
+                                        {% else %}
+                                            <li><span class="workspace-nav-pending">Semua Produk</span></li>
+                                        {% endif %}
+                                        {% if can_manage_store %}
+                                            <li><a href="{% url 'app:product_classification' store.slug 'category' %}"{% if kind == 'category' %} aria-current="page"{% endif %}>Kategori</a></li>
+                                            <li><a href="{% url 'app:product_classification' store.slug 'tag' %}"{% if kind == 'tag' %} aria-current="page"{% endif %}>Tag</a></li>
+                                        {% else %}
+                                            <li><span class="workspace-nav-pending">Kategori</span></li>
+                                            <li><span class="workspace-nav-pending">Tag</span></li>
+                                        {% endif %}
                                         <li><span class="workspace-nav-pending">Brand</span></li>
                                     </ul>
                                 </details>
@@ -70,12 +81,14 @@
             <h2>Akun</h2>
             <ul>
                 <li><a href="{% url 'app:profile' %}"{% if section == 'profile' %} aria-current="page"{% endif %} title="Profil saya"><i class="ri-user-3-line" aria-hidden="true"></i> <span class="workspace-nav-label">Profil saya</span></a></li>
-                {% if user.is_staff %}<li><a href="{% url 'admin:index' %}" title="Admin platform"><i class="ri-shield-user-line" aria-hidden="true"></i> <span class="workspace-nav-label">Admin platform</span></a></li>{% endif %}
+                {% if not is_platform_dashboard and user.is_staff and user.is_superuser %}
+                    <li><a href="{% url 'app:admin_dashboard' %}" title="Admin platform"><i class="ri-shield-user-line" aria-hidden="true"></i> <span class="workspace-nav-label">Admin platform</span></a></li>
+                {% endif %}
             </ul>
         </nav>
         <div class="workspace-access">
             <p>{{ role_label }}</p>
-            <form method="post" action="{% url 'app:logout' %}">
+            <form method="post" action="{% if is_platform_dashboard %}{% url 'app:admin_logout' %}{% else %}{% url 'app:logout' %}{% endif %}">
                 {% csrf_token %}
                 <button type="submit" class="workspace-logout" title="Keluar"><i class="ri-logout-box-r-line" aria-hidden="true"></i> <span class="workspace-nav-label">Keluar</span></button>
             </form>

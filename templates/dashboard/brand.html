@@ -1,4 +1,3 @@
-<a class="workspace-brand" href="{% if store %}{% url 'app:merchant_dashboard' %}{% else %}{% url 'app:profile' %}{% endif %}">
-    <span class="workspace-brand-mark"><i class="ri-store-3-line" aria-hidden="true"></i></span>
+<a class="workspace-brand" href="{% if is_platform_dashboard %}{% url 'app:admin_dashboard' %}{% elif store %}{% url 'app:merchant_dashboard' %}{% else %}{% url 'app:profile' %}{% endif %}">
     <span>Storeku<span class="workspace-brand-domain">.id</span></span>
 </a>

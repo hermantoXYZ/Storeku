@@ -1,0 +1,87 @@
+{% extends 'base/base_dashboard.html' %}
+
+{% block title %}Produk {{ store.name }} | Storeku.id{% endblock %}
+{% block section_name %}Produk{% endblock %}
+
+{% block dashboard_content %}
+<header class="workspace-page-heading product-heading">
+    <span class="workspace-icon-tile"><i class="ri-box-3-line" aria-hidden="true"></i></span>
+    <div>
+        <h1>Produk</h1>
+        <p>Katalog {{ store.name }}</p>
+    </div>
+    {% if can_manage_store %}
+        <a class="btn workspace-primary product-add" href="{% url 'app:product_add' store.slug %}">Tambah produk</a>
+    {% endif %}
+</header>
+
+<section class="workspace-card" aria-label="Daftar produk">
+    <form method="get" class="customer-search">
+        <label for="product-query">Cari nama produk</label>
+        <div class="customer-search-controls">
+            <div class="customer-search-field">
+                <i class="ri-search-line" aria-hidden="true"></i>
+                <input id="product-query" name="q" type="search" maxlength="150" value="{{ search }}">
+            </div>
+        </div>
+        <div class="store-settings-fields">
+            {% for field in filters %}
+                <div class="store-settings-field">
+                    {{ field.label_tag }}
+                    {{ field }}
+                    {{ field.errors }}
+                </div>
+            {% endfor %}
+        </div>
+        <div class="customer-search-controls">
+            <button type="submit" class="btn workspace-primary">Terapkan filter</button>
+            {% if search or filters.kategori.value or filters.tag.value %}<a href="{% url 'app:product_list' store.slug %}">Bersihkan</a>{% endif %}
+        </div>
+    </form>
+
+    {% if page.object_list %}
+        <div class="customer-table-wrap">
+            <table class="customer-table">
+                <thead><tr><th scope="col">Produk</th><th scope="col">Kategori</th><th scope="col">Tag</th><th scope="col">Harga</th><th scope="col">Status</th>{% if can_manage_store %}<th scope="col">Tindakan</th>{% endif %}</tr></thead>
+                <tbody>
+                    {% for product in page %}
+                        <tr>
+                            <th scope="row">
+                                <div class="product-name">
+                                    {% with cover=product.cover_images.0 %}
+                                        {% if cover %}<img class="product-cover" src="{{ cover.gambar.url }}" alt="" width="40" height="40" loading="lazy">{% endif %}
+                                    {% endwith %}
+                                    {{ product.nama_product }}
+                                </div>
+                            </th>
+                            <td>{{ product.kategori.name|default:'—' }}</td>
+                            <td>{% for tag in product.tags.all %}{{ tag.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+                            <td>
+                                {% with harga=product.harga_saat_ini %}
+                                    {% if harga != product.harga %}<del>Rp {{ product.harga|floatformat:'-2g' }}</del> {% endif %}
+                                    Rp {{ harga|floatformat:'-2g' }}
+                                {% endwith %}
+                            </td>
+                            <td>{{ product.get_status_product_display }}</td>
+                            {% if can_manage_store %}
+                                <td><a class="workspace-text-link" href="{% url 'app:product_edit' store.slug product.pk %}" aria-label="Edit {{ product.nama_product }}">Edit</a></td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page.has_other_pages %}
+            <nav class="workspace-pagination" aria-label="Halaman produk">
+                {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Sebelumnya</a>{% endif %}
+                <span>{{ page.number }} dari {{ page.paginator.num_pages }}</span>
+                {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Berikutnya</a>{% endif %}
+            </nav>
+        {% endif %}
+    {% elif search or filters.kategori.value or filters.tag.value %}
+        <p class="workspace-empty">Produk yang cocok tidak ditemukan.</p>
+    {% else %}
+        <p class="workspace-empty">Belum ada produk di toko ini.</p>
+    {% endif %}
+</section>
+{% endblock %}
