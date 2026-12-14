@@ -1,0 +1,56 @@
+{% extends 'base/base_dashboard.html' %}
+
+{% block title %}Pelanggan {{ store.name }} | Storeku.id{% endblock %}
+{% block section_name %}Pelanggan{% endblock %}
+
+{% block dashboard_content %}
+<div class="workspace-page-heading">
+    <span class="workspace-icon-tile"><i class="ri-group-line" aria-hidden="true"></i></span>
+    <div>
+        <h1>Pelanggan</h1>
+        <p>Cari profil pelanggan yang terdaftar di {{ store.name }}.</p>
+    </div>
+</div>
+
+<section class="workspace-card" aria-label="Daftar pelanggan">
+    <form method="get" class="customer-search">
+        <label for="customer-query">Cari nama atau email</label>
+        <div class="customer-search-controls">
+            <div class="customer-search-field"><i class="ri-search-line" aria-hidden="true"></i><input id="customer-query" name="q" type="search" maxlength="150" value="{{ search }}"></div>
+            <button type="submit" class="btn workspace-primary">Cari</button>
+            {% if search %}<a href="{% url 'app:dashboard_customers' store.slug %}">Bersihkan</a>{% endif %}
+        </div>
+    </form>
+
+    {% if page.object_list %}
+        <div class="customer-table-wrap">
+            <table class="customer-table">
+                <thead><tr><th scope="col">Nama</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Terdaftar</th></tr></thead>
+                <tbody>
+                    {% for customer in page %}
+                        <tr>
+                            <th scope="row">{{ customer.full_name }}</th>
+                            <td>{{ customer.email|default:'—' }}</td>
+                            <td>
+                                {% if customer.status == 'blocked' %}Diblokir{% elif customer.is_active %}Aktif{% else %}Tidak aktif{% endif %}
+                            </td>
+                            <td><time datetime="{{ customer.created_at|date:'c' }}">{{ customer.created_at|date:'j M Y' }}</time></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page.has_other_pages %}
+            <nav class="workspace-pagination" aria-label="Halaman pelanggan">
+                {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Sebelumnya</a>{% endif %}
+                <span>{{ page.number }} dari {{ page.paginator.num_pages }}</span>
+                {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Berikutnya</a>{% endif %}
+            </nav>
+        {% endif %}
+    {% elif search %}
+        <p class="workspace-empty">Pelanggan dengan pencarian ini tidak ditemukan.</p>
+    {% else %}
+        <p class="workspace-empty">Belum ada pelanggan yang terdaftar di toko ini.</p>
+    {% endif %}
+</section>
+{% endblock %}

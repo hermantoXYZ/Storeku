@@ -72,6 +72,7 @@ class UserProfile(models.Model):
     terms_accepted_at = models.DateTimeField(blank=True, null=True)
     terms_version = models.CharField(max_length=30, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         verbose_name = 'User Profile'

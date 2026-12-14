@@ -1,0 +1,17 @@
+.workspace-page {
+    --primary: #9e26b2;
+    --primary-hover: #7f1c92;
+    --primary-light: #f7ebfa;
+    --brand-bright: #b13bc5;
+    --brand-deep: #2d1e40;
+    --brand-border: #ecd6f1;
+    --text-primary: #211a2c;
+    --text-secondary: #534d61;
+    --text-muted: #6c6479;
+    --surface: #f6f5f8;
+    --border: #e6e2eb;
+    --dashboard-amber: #efb337;
+    --dashboard-amber-light: #fff4dc;
+    --dashboard-amber-text: #784c10;
+    background: var(--surface);
+}

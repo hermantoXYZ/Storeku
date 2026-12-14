@@ -1,0 +1,87 @@
+{% extends 'base/base_dashboard.html' %}
+
+{% block title %}Ringkasan {{ store.name }} | Storeku.id{% endblock %}
+
+{% block dashboard_content %}
+<section class="store-banner" aria-labelledby="store-name">
+    <div class="store-banner-id">
+        {% if store.logo %}
+            <img src="{{ store.logo.url }}" alt="" class="store-logo" width="56" height="56">
+        {% else %}
+            <span class="store-logo store-logo-placeholder"><i class="ri-store-2-line" aria-hidden="true"></i></span>
+        {% endif %}
+        <div class="store-banner-text">
+            <h1 id="store-name">{{ store.name }}</h1>
+            <p>{{ store.subdomain }}</p>
+        </div>
+    </div>
+    <span class="store-status{% if store.status == 'active' %} store-status-active{% endif %}">{{ store_status }}</span>
+</section>
+
+{% if has_pending_store %}
+    <p class="workspace-notice">Toko draf dari pendaftaran Anda belum aktif dan hanya tersedia untuk onboarding.</p>
+{% endif %}
+
+<section class="dashboard-shortcuts-section" aria-labelledby="dashboard-shortcuts-heading">
+    <h2 id="dashboard-shortcuts-heading">Kelola toko</h2>
+    <div class="dashboard-shortcuts">
+        {% include 'dashboard/shortcut.html' with icon='ri-store-2-line' title='Informasi toko' description='Lihat alamat toko, detail kontak, dan deskripsi.' action='Lihat informasi' link='#store-details-heading' only %}
+        {% if can_view_customers %}
+            {% url 'app:dashboard_customers' store.slug as customers_url %}
+            {% include 'dashboard/shortcut.html' with icon='ri-group-line' tone='amber' title='Pelanggan' description='Cari dan lihat pelanggan yang terdaftar di toko ini.' action='Lihat pelanggan' link=customers_url only %}
+        {% endif %}
+        {% if can_manage_store %}
+            {% url 'app:dashboard_settings' store.slug as settings_url %}
+            {% include 'dashboard/shortcut.html' with icon='ri-settings-3-line' tone='neutral' title='Pengaturan toko' description='Perbarui nama, logo, dan informasi kontak toko.' action='Buka pengaturan' link=settings_url only %}
+        {% else %}
+            {% url 'app:profile' as profile_url %}
+            {% include 'dashboard/shortcut.html' with icon='ri-user-3-line' tone='neutral' title='Profil saya' description='Kelola nama dan password akun Storeku.id.' action='Buka profil' link=profile_url only %}
+        {% endif %}
+    </div>
+</section>
+
+{% if metrics %}
+    <dl class="dashboard-metrics" aria-label="Statistik toko">
+        {% for metric in metrics %}
+            <div class="metric-card">
+                <dt>{{ metric.label }}</dt>
+                <dd>{{ metric.value }}</dd>
+            </div>
+        {% endfor %}
+    </dl>
+{% endif %}
+
+<div class="dashboard-panels{% if not can_view_customers %} dashboard-panels-single{% endif %}">
+    <section class="workspace-card" aria-labelledby="store-details-heading">
+        <div class="workspace-card-header">
+            <h2 id="store-details-heading" tabindex="-1"><i class="ri-information-line" aria-hidden="true"></i> Informasi toko</h2>
+        </div>
+        <dl class="store-details">
+            <div><dt>Email toko</dt><dd>{{ store.email|default:'Belum diisi' }}</dd></div>
+            <div><dt>Telepon</dt><dd>{{ store.phone|default:'Belum diisi' }}</dd></div>
+            <div><dt>Deskripsi</dt><dd>{{ store.description|default:'Belum diisi' }}</dd></div>
+            <div><dt>Terakhir diperbarui</dt><dd><time datetime="{{ store.updated_at|date:'c' }}">{{ store.updated_at|date:'j F Y' }}</time></dd></div>
+        </dl>
+    </section>
+
+    {% if can_view_customers %}
+        <section class="workspace-card" aria-labelledby="recent-customers-heading">
+            <div class="workspace-card-header">
+                <h2 id="recent-customers-heading"><i class="ri-group-line" aria-hidden="true"></i> Pelanggan terbaru</h2>
+                <a class="workspace-text-link" href="{% url 'app:dashboard_customers' store.slug %}">Lihat semua</a>
+            </div>
+            <ul class="recent-customers">
+                {% for customer in recent_customers %}
+                    <li>
+                        <span class="workspace-avatar" aria-hidden="true">{{ customer.full_name|slice:':1'|upper }}</span>
+                        <div><strong>{{ customer.full_name }}</strong><span>{{ customer.email }}</span></div>
+                        <time datetime="{{ customer.created_at|date:'c' }}">{{ customer.created_at|date:'j M' }}</time>
+                    </li>
+                {% empty %}
+                    <li class="workspace-empty">Belum ada pelanggan yang terdaftar di toko ini.</li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+</div>
+{% endblock %}

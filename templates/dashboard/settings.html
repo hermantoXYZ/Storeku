@@ -1,0 +1,40 @@
+{% extends 'base/base_dashboard.html' %}
+
+{% block title %}Pengaturan {{ store.name }} | Storeku.id{% endblock %}
+{% block section_name %}Pengaturan toko{% endblock %}
+
+{% block dashboard_content %}
+<div class="workspace-page-heading">
+    <span class="workspace-icon-tile"><i class="ri-settings-3-line" aria-hidden="true"></i></span>
+    <div>
+        <h1>Pengaturan toko</h1>
+        <p>Kelola profil dan kontak {{ store.name }}.</p>
+    </div>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="workspace-card store-settings-form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="store-settings-intro">
+        <h2>Profil toko</h2>
+        <p>{{ store.subdomain }}</p>
+    </div>
+    <div class="store-settings-fields">
+        {% for field in form %}
+            <div class="store-settings-field{% if field.name == 'name' or field.name == 'logo' or field.name == 'description' %} store-settings-wide{% endif %}">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {% if field.name == 'logo' and store.logo %}
+                    <img class="settings-logo" src="{{ store.logo.url }}" width="72" height="72" alt="Logo {{ store.name }}">
+                {% endif %}
+                {{ field }}
+                {{ field.errors }}
+                {% if field.name == 'logo' %}<small>PNG, JPG, atau WebP hingga 2 MB.</small>{% endif %}
+            </div>
+        {% endfor %}
+    </div>
+    <div class="store-settings-actions">
+        <a href="{% url 'app:store_dashboard' store.slug %}">Kembali ke ringkasan</a>
+        <button type="submit" class="btn workspace-primary">Simpan perubahan</button>
+    </div>
+</form>
+{% endblock %}

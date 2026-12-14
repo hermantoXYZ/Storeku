@@ -1,0 +1,48 @@
+/*
+* Remix Icon v4.6.0
+* https://remixicon.com
+* https://github.com/Remix-Design/RemixIcon
+*
+* Copyright RemixIcon.com
+* Released under the Apache License Version 2.0
+*
+* Date: 2024-12-17
+*/
+/* Local WOFF2 and dashboard glyph selectors. */
+@font-face {
+    font-family: remixicon;
+    src: url('remixicon.woff2') format('woff2');
+    font-display: block;
+}
+
+[class^="ri-"], [class*=" ri-"] {
+  font-family: 'remixicon' !important;
+  font-style: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.ri-arrow-down-s-line:before { content: "\ea4e"; }
+.ri-arrow-right-line:before { content: "\ea6c"; }
+.ri-bar-chart-line:before { content: "\ea9e"; }
+.ri-book-open-line:before { content: "\eadb"; }
+.ri-box-3-line:before { content: "\f2f5"; }
+.ri-chat-3-line:before { content: "\eb51"; }
+.ri-group-line:before { content: "\ede3"; }
+.ri-home-5-line:before { content: "\ee1f"; }
+.ri-information-line:before { content: "\ee59"; }
+.ri-logout-box-r-line:before { content: "\eeda"; }
+.ri-megaphone-line:before { content: "\f385"; }
+.ri-menu-2-line:before { content: "\ef32"; }
+.ri-question-line:before { content: "\f045"; }
+.ri-search-line:before { content: "\f0d1"; }
+.ri-settings-3-line:before { content: "\f0e6"; }
+.ri-shield-user-line:before { content: "\f10c"; }
+.ri-shopping-bag-3-line:before { content: "\f116"; }
+.ri-store-2-line:before { content: "\f1a5"; }
+.ri-store-3-line:before { content: "\f1a7"; }
+.ri-user-3-line:before { content: "\f256"; }
+.ri-wallet-3-line:before { content: "\f2ac"; }
+.ri-arrow-left-double-line:before { content: "\f2e3"; }
+.ri-arrow-right-double-line:before { content: "\f2e5"; }
+.ri-close-line:before { content: "\eb99"; }

@@ -1,0 +1,8 @@
+<article class="dashboard-shortcut">
+    <div class="dashboard-shortcut-body">
+        <span class="workspace-icon-tile{% if tone %} workspace-icon-{{ tone }}{% endif %}"><i class="{{ icon }}" aria-hidden="true"></i></span>
+        <h3>{{ title }}</h3>
+        <p>{{ description }}</p>
+    </div>
+    <a class="dashboard-shortcut-link" href="{{ link }}">{{ action }} <i class="ri-arrow-right-line" aria-hidden="true"></i></a>
+</article>

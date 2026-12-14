@@ -1,0 +1,50 @@
+{% extends 'base/base_auth.html' %}
+
+{% block title %}Verifikasi Email | Storeku.id{% endblock %}
+
+{% block auth_content %}
+{% if is_registration %}
+    <div class="register-progress">
+        <div class="progress-heading">
+            <span>Langkah 2 dari 2</span>
+            <span>Verifikasi email</span>
+        </div>
+        <div class="progress-track" aria-hidden="true">
+            <div class="progress-bar otp-progress-bar"></div>
+        </div>
+    </div>
+{% endif %}
+
+<div class="auth-heading">
+    <h2>Verifikasi alamat email</h2>
+    {% if otp.code_sent %}
+        <p>Masukkan kode enam digit yang dikirim ke <strong class="otp-recipient">{{ verification_user.email }}</strong>.</p>
+    {% else %}
+        <p>Minta kode verifikasi untuk <strong class="otp-recipient">{{ verification_user.email }}</strong>.</p>
+    {% endif %}
+</div>
+
+<form method="post" action="{% url 'app:confirm_email' %}" class="auth-form">
+    {% csrf_token %}
+    <div class="form-group">
+        <label for="{{ form.code.id_for_label }}">{{ form.code.label }}</label>
+        <div class="otp-field" data-otp-field>
+            {{ form.code }}
+            <div class="otp-cells" hidden aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+        </div>
+        {{ form.code.errors }}
+    </div>
+    <button type="submit" class="btn btn-primary">Verifikasi email</button>
+</form>
+
+<div class="otp-actions">
+    <a href="{% url 'app:login' %}">Kembali ke halaman masuk</a>
+    <form method="post" action="{% url 'app:confirm_email' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="resend">
+        <button type="submit" class="otp-resend" data-otp-resend="{{ otp.resend_in }}">Kirim ulang kode</button>
+    </form>
+</div>
+{% endblock %}

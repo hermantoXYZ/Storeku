@@ -1,0 +1,51 @@
+
+{% extends 'base/base_auth.html' %}
+
+{% block title %}Registrasi Berhasil | Storeku.id{% endblock %}
+
+{% block auth_content %}
+
+<div class="register-success">
+
+    <div class="success-icon">
+        &#10003;
+    </div>
+
+    <div class="auth-heading">
+
+        <h2>Toko berhasil dibuat!</h2>
+
+        <p>
+            Selamat, informasi toko Anda telah tersimpan.
+        </p>
+
+    </div>
+
+    <div class="store-summary">
+
+        <small>Nama toko</small>
+
+        <h3>{{ store_data.name }}</h3>
+
+        <p>{{ store_data.slug }}.storeku.id</p>
+
+        <span>{{ store_data.email }}</span>
+
+    </div>
+
+    <div class="alert alert-success">
+
+        Akun dan toko Anda berhasil dibuat.
+        Alamat email Anda telah terverifikasi.
+
+    </div>
+
+    <p class="form-help">
+        Masuk untuk mulai mengelola toko draf Anda.
+    </p>
+
+    <a href="{% url 'app:login' %}" class="btn btn-primary">Masuk</a>
+
+</div>
+
+{% endblock %}

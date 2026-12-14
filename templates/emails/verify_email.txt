@@ -1,0 +1,8 @@
+Verifikasi email Storeku.id
+
+Masukkan kode ini pada halaman verifikasi Storeku.id yang sudah Anda buka.
+
+{{ code }}
+
+Kode berlaku {{ valid_minutes }} menit. Jaga kerahasiaan kode ini.
+Jika Anda tidak meminta verifikasi ini, abaikan email ini.

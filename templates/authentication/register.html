@@ -1,108 +1,136 @@
 
 {% extends 'base/base_auth.html' %}
-
-{% block title %}Buat Akun | Storeku.id{% endblock %}
+{% block title %}Buat Toko Online | Storeku.id{% endblock %}
 
 {% block auth_content %}
 
-<div class="auth-heading">
-    <h2>Buat akun baru</h2>
-    <p>Mulai perjalanan bisnis Anda bersama Storeku.</p>
+<div class="register-progress">
+    <div class="progress-heading">
+        <span>Langkah 1 dari 2</span>
+        <span>Data toko dan akun</span>
+    </div>
+
+    <div class="progress-track">
+        <div class="progress-bar"></div>
+    </div>
 </div>
 
-<form method="POST" class="auth-form">
+<div class="auth-heading">
+    <h2>Buat toko online</h2>
+    <p>Isi informasi toko dan buat password untuk akun Anda.</p>
+</div>
+
+<form method="post" action="{% url 'app:register' %}" enctype="multipart/form-data" class="auth-form">
 
     {% csrf_token %}
 
-    {% if form.non_field_errors %}
-        <div class="alert alert-error">
-            {{ form.non_field_errors }}
-        </div>
-    {% endif %}
+    {{ form.non_field_errors }}
 
-    <div class="form-row">
-
-        <div class="form-group">
-            <label for="{{ form.first_name.id_for_label }}">Nama depan</label>
-            {{ form.first_name }}
-            {{ form.first_name.errors }}
-        </div>
-
-        <div class="form-group">
-            <label for="{{ form.last_name.id_for_label }}">Nama belakang</label>
-            {{ form.last_name }}
-            {{ form.last_name.errors }}
-        </div>
-
+    <div class="form-group">
+        <label for="{{ form.name.id_for_label }}">Nama toko</label>
+        {{ form.name }}
+        {{ form.name.errors }}
     </div>
 
     <div class="form-group">
-        <label for="{{ form.email.id_for_label }}">Alamat email</label>
-        {{ form.email }}
-        {{ form.email.errors }}
+        <label for="{{ form.slug.id_for_label }}">Nama subdomain</label>
+
+        <div class="subdomain-wrapper">
+            {{ form.slug }}
+            <span class="subdomain-suffix">.storeku.id</span>
+        </div>
+
+        {{ form.slug.errors }}
+
+        <small class="form-help">
+            Alamat website toko online Anda.
+        </small>
     </div>
 
     <div class="form-group">
-        <label for="{{ form.phone.id_for_label }}">Nomor WhatsApp</label>
+        <label for="{{ form.phone.id_for_label }}">Nomor telepon / WhatsApp</label>
         {{ form.phone }}
         {{ form.phone.errors }}
     </div>
 
     <div class="form-group">
 
-        <label for="{{ form.password1.id_for_label }}">Password</label>
+        <label for="{{ form.logo.id_for_label }}">Logo toko (opsional)</label>
 
-        <div class="password-wrapper">
-            {{ form.password1 }}
+        <div class="logo-upload">
 
-            <button type="button" class="password-toggle" data-target="{{ form.password1.id_for_label }}" aria-label="Tampilkan password" aria-pressed="false">
-                Lihat
-            </button>
+            <img id="logo-preview" alt="Preview logo" hidden>
+
+            <div class="logo-upload-content">
+                {{ form.logo }}
+
+                <small class="form-help">
+                    PNG, JPG, WebP. Maksimal 2 MB.
+                </small>
+            </div>
+
         </div>
 
-        {{ form.password1.errors }}
-
-        <small class="form-help">
-            Gunakan password yang kuat, minimal 8 karakter.
-        </small>
+        {{ form.logo.errors }}
 
     </div>
 
     <div class="form-group">
+        <label for="{{ form.description.id_for_label }}">Deskripsi toko (opsional)</label>
+        {{ form.description }}
+        {{ form.description.errors }}
+    </div>
 
+    <div class="form-group">
+        <label for="{{ form.email.id_for_label }}">Email akun</label>
+        {{ form.email }}
+        {{ form.email.errors }}
+        <small class="form-help">Gunakan email ini untuk menerima OTP dan masuk ke Storeku.id.</small>
+    </div>
+
+    <div class="form-group">
+        <label for="{{ form.password1.id_for_label }}">Password</label>
+        <div class="password-wrapper">
+            {{ form.password1 }}
+            <button type="button"
+                    class="password-toggle"
+                    data-target="{{ form.password1.id_for_label }}"
+                    aria-label="Tampilkan password"
+                    aria-pressed="false">Lihat</button>
+        </div>
+        {{ form.password1.errors }}
+        <small class="form-help">Gunakan password yang kuat, minimal 8 karakter.</small>
+    </div>
+
+    <div class="form-group">
         <label for="{{ form.password2.id_for_label }}">Konfirmasi password</label>
-
         <div class="password-wrapper">
             {{ form.password2 }}
-
-            <button type="button" class="password-toggle" data-target="{{ form.password2.id_for_label }}" aria-label="Tampilkan password" aria-pressed="false">
-                Lihat
-            </button>
+            <button type="button"
+                    class="password-toggle"
+                    data-target="{{ form.password2.id_for_label }}"
+                    aria-label="Tampilkan password"
+                    aria-pressed="false">Lihat</button>
         </div>
-
         {{ form.password2.errors }}
-
     </div>
 
     <div class="terms-group">
-
         <label class="checkbox-label">
             {{ form.terms }}
-
-            <span>
-                Saya menyetujui Syarat &amp; Ketentuan
-                dan Kebijakan Privasi Storeku.id.
-            </span>
+            <span>Saya menyetujui Syarat &amp; Ketentuan dan Kebijakan Privasi Storeku.id.</span>
         </label>
-
         {{ form.terms.errors }}
-
     </div>
 
     <button type="submit" class="btn btn-primary">
-        Buat akun
+        Lanjut ke verifikasi email &rarr;
     </button>
 
 </form>
+
+<p class="auth-back">
+    Pendaftaran belum selesai? <a href="{% url 'app:confirm_email' %}">Lanjutkan verifikasi email</a>
+</p>
 
 {% endblock %}

@@ -1,0 +1,74 @@
+{% extends 'base/base.html' %}
+{% load static %}
+
+{% block body_class %}workspace-page{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'vendor/remixicon/remixicon.css' %}">
+<link rel="stylesheet" href="{% static 'dashboard/theme.css' %}">
+<link rel="stylesheet" href="{% static 'dashboard/layout.css' %}">
+<link rel="stylesheet" href="{% static 'dashboard/components.css' %}">
+<link rel="stylesheet" href="{% static 'dashboard/pages.css' %}">
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'dashboard/navigation.js' %}" defer></script>
+{% endblock %}
+
+{% block content %}
+<div class="workspace">
+    <header class="workspace-topbar">
+        <div class="workspace-topbar-brand">
+            <button type="button" class="workspace-sidebar-button workspace-sidebar-open" data-sidebar-open aria-controls="workspace-sidebar" aria-expanded="false" aria-label="Buka menu toko" hidden>
+                <i class="ri-menu-2-line" aria-hidden="true"></i>
+            </button>
+            {% include 'dashboard/brand.html' %}
+        </div>
+        <p class="workspace-breadcrumb">{% if store %}Ruang toko{% else %}Akun Storeku.id{% endif %}<span aria-hidden="true">/</span><strong>{% block section_name %}Beranda{% endblock %}</strong></p>
+
+        <div class="workspace-topbar-actions">
+            {% if store %}
+                <details class="workspace-menu workspace-store-menu">
+                    <summary aria-label="Pilih toko, toko saat ini {{ store.name }}">
+                        <i class="ri-store-2-line" aria-hidden="true"></i>
+                        <span class="workspace-menu-label">{{ store.name }}</span>
+                        <i class="ri-arrow-down-s-line workspace-menu-chevron" aria-hidden="true"></i>
+                    </summary>
+                    <ul class="workspace-menu-panel">
+                        {% for item in stores %}
+                            <li>
+                                <a href="{% url 'app:store_dashboard' item.slug %}"{% if item.pk == store.pk %} aria-current="true"{% endif %}>
+                                    <strong>{{ item.name }}</strong><span>{{ item.subdomain }}</span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </details>
+            {% endif %}
+            <details class="workspace-menu workspace-account-menu">
+                <summary aria-label="Menu akun">
+                    <span class="workspace-avatar" aria-hidden="true">{{ user.get_short_name|default:user.email|slice:':1'|upper }}</span>
+                    <span class="workspace-account-label">{{ user.get_short_name|default:'Akun' }}</span>
+                    <i class="ri-arrow-down-s-line workspace-menu-chevron" aria-hidden="true"></i>
+                </summary>
+                <div class="workspace-menu-panel workspace-account-panel">
+                    <strong>{{ user.get_full_name|default:'Akun Storeku.id' }}</strong>
+                    <span>{{ user.email }}</span>
+                    <a href="{% url 'app:profile' %}">Profil saya</a>
+                    {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin platform</a>{% endif %}
+                </div>
+            </details>
+        </div>
+    </header>
+
+    {% include 'dashboard/sidebar.html' %}
+    <div class="workspace-sidebar-backdrop" data-sidebar-backdrop aria-hidden="true" hidden></div>
+
+    <main class="workspace-main" id="workspace-main">
+        {% for message in messages %}
+            <p class="alert alert-{{ message.tags }}" role="status">{{ message }}</p>
+        {% endfor %}
+        {% block dashboard_content %}{% endblock %}
+    </main>
+</div>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends 'base/base_dashboard.html' %}
+
+{% block title %}Profil saya | Storeku.id{% endblock %}
+{% block section_name %}Profil saya{% endblock %}
+
+{% block dashboard_content %}
+<header class="workspace-page-heading">
+    <span class="workspace-icon-tile"><i class="ri-user-3-line" aria-hidden="true"></i></span>
+    <div>
+        <h1>Profil saya</h1>
+        <p>Kelola nama dan keamanan akun Storeku.id Anda.</p>
+    </div>
+</header>
+
+<div class="profile-panels">
+    <form method="post" class="workspace-card store-settings-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="details">
+        <div class="store-settings-intro"><h2>Informasi akun</h2></div>
+        {{ details_form.non_field_errors }}
+        <div class="store-settings-fields">
+            {% for field in details_form %}
+                <div class="store-settings-field">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {{ field.errors }}
+                </div>
+            {% endfor %}
+            <div class="store-settings-field store-settings-wide">
+                <label for="account-email">Email akun</label>
+                <input id="account-email" type="email" readonly value="{{ user.email }}">
+            </div>
+        </div>
+        <div class="store-settings-actions profile-actions">
+            <button type="submit" class="btn workspace-primary">Simpan nama</button>
+        </div>
+    </form>
+
+    {% if password_form %}
+        <form method="post" class="workspace-card store-settings-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="password">
+            <div class="store-settings-intro"><h2>Ubah password</h2></div>
+            {{ password_form.non_field_errors }}
+            <div class="store-settings-fields profile-password-fields">
+                {% for field in password_form %}
+                    <div class="store-settings-field">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {{ field.errors }}
+                        {% if field.help_text %}<div class="profile-field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="store-settings-actions profile-actions">
+                <button type="submit" class="btn workspace-primary">Ubah password</button>
+            </div>
+        </form>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,27 +1,67 @@
+
 import uuid
 
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from app.models import Merchant, UserProfile
+from app.models import UserProfile, Merchant, Store
 
+
+User = get_user_model()
+
+
+# ==================================================
+# REGISTER STORE
+# ==================================================
 
 @transaction.atomic
-def register_merchant(form):
-    """Create User, UserProfile, and Merchant from a validated MerchantRegisterForm."""
-    email = form.cleaned_data['email']
+def register_store(data, password, logo=None):
 
-    user = form.save(commit=False)
-    user.email = email
-    user.username = email if len(email) <= 150 else uuid.uuid4().hex
-    user.save()
+    email = data['email'].strip().lower()
 
-    UserProfile.objects.create(
-        user=user,
-        phone=form.cleaned_data['phone'],
-        terms_accepted_at=timezone.now() if form.cleaned_data.get('terms') else None,
+    if User.objects.filter(email__iexact=email).exists():
+        raise ValidationError('Email sudah terdaftar. Masuk atau lanjutkan verifikasi email.', code='email_in_use')
+
+    if Store.objects.filter(slug__iexact=data['slug']).exists():
+        raise ValidationError('Subdomain sudah digunakan.')
+
+    # CREATE USER
+    user = User.objects.create_user(
+        username=f'user_{uuid.uuid4().hex}',
+        email=email,
+        password=password
     )
 
-    Merchant.objects.create(user=user)
+    # CREATE USER PROFILE
+    profile, created = UserProfile.objects.get_or_create(user=user)
 
-    return user
+    profile.phone = data['phone']
+    profile.terms_accepted_at = timezone.now()
+    profile.terms_version = '1.0'
+    profile.save()
+
+    # CREATE MERCHANT
+    merchant = Merchant.objects.create(
+        user=user,
+        status=Merchant.Status.PENDING,
+        onboarding_completed=False
+    )
+
+    # CREATE STORE
+    store = Store(
+        merchant=merchant,
+        name=data['name'],
+        slug=data['slug'],
+        phone=data['phone'],
+        email=email,
+        description=data.get('description', ''),
+        logo=logo,
+        status=Store.Status.DRAFT
+    )
+
+    store.full_clean()
+    store.save()
+
+    return store

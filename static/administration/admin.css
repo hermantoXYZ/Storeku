@@ -1,0 +1,73 @@
+html:root,
+html[data-theme="light"] {
+    --admin-brand: #107647;
+    --primary: var(--admin-brand);
+    --secondary: var(--brand-deep);
+    --accent: #fff;
+    --body-fg: var(--text-primary);
+    --body-bg: var(--surface);
+    --body-quiet-color: var(--text-secondary);
+    --header-bg: var(--brand-deep);
+    --header-color: #fff;
+    --breadcrumbs-bg: var(--primary-light);
+    --breadcrumbs-fg: var(--text-secondary);
+    --breadcrumbs-link-fg: var(--brand-deep);
+    --link-fg: var(--admin-brand);
+    --link-hover-color: #095934;
+    --border-color: var(--border);
+    --hairline-color: var(--border);
+    --darkened-bg: #fff;
+    --selected-bg: #e9f8ee;
+    --selected-row: #dff4e6;
+    --button-bg: var(--admin-brand);
+    --button-hover-bg: #095934;
+    --default-button-bg: var(--admin-brand);
+    --default-button-hover-bg: #095934;
+}
+
+html[data-theme="dark"] {
+    --primary: #27624b;
+    --secondary: #123629;
+    --accent: #c1efd4;
+    --link-fg: #93dcb0;
+    --link-hover-color: #cef6da;
+    --button-bg: var(--primary);
+    --button-hover-bg: var(--secondary);
+    --default-button-bg: var(--primary);
+    --default-button-hover-bg: var(--secondary);
+}
+
+@media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]):not([data-theme="dark"]) {
+        --primary: #27624b;
+        --secondary: #123629;
+        --accent: #c1efd4;
+        --body-fg: #e7f2eb;
+        --body-bg: #13241d;
+        --body-quiet-color: #b0c5b7;
+        --header-bg: #123629;
+        --breadcrumbs-bg: #1d382c;
+        --breadcrumbs-fg: #b0c5b7;
+        --breadcrumbs-link-fg: #c1efd4;
+        --link-fg: #93dcb0;
+        --link-hover-color: #cef6da;
+        --border-color: #394c41;
+        --hairline-color: #394c41;
+        --darkened-bg: #20352b;
+        --selected-bg: #20392d;
+        --selected-row: #294335;
+        --button-bg: var(--primary);
+        --button-hover-bg: var(--secondary);
+        --default-button-bg: var(--primary);
+        --default-button-hover-bg: var(--secondary);
+    }
+}
+
+#site-name a { font-weight: 700; }
+#site-name span { margin-inline-start: 8px; font-size: .64em; font-weight: 400; }
+.dashboard #content-main .module {
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--darkened-bg);
+}

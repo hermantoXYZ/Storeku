@@ -1,0 +1,52 @@
+{% extends 'base/base_auth.html' %}
+
+{% block title %}Masuk | Storeku.id{% endblock %}
+
+{% block auth_content %}
+
+<div class="auth-heading">
+    <h2>Masuk ke Storeku.id</h2>
+    <p>Gunakan akun Anda untuk mengelola toko.</p>
+</div>
+
+<form method="post" action="{% url 'app:login' %}" class="auth-form">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+        <div class="alert alert-error" role="alert">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <div class="form-group">
+        <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+        {{ form.email }}
+        {{ form.email.errors }}
+    </div>
+
+    <div class="form-group">
+        <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+        <div class="password-wrapper">
+            {{ form.password }}
+            <button type="button"
+                    class="password-toggle"
+                    data-target="{{ form.password.id_for_label }}"
+                    aria-label="Tampilkan password"
+                    aria-pressed="false">
+                Lihat
+            </button>
+        </div>
+        {{ form.password.errors }}
+    </div>
+
+    <label class="checkbox-label">
+        {{ form.remember_me }}
+        <span>{{ form.remember_me.label }}</span>
+    </label>
+
+    <button type="submit" class="btn btn-primary">Masuk</button>
+</form>
+
+<p class="auth-back">
+    Belum punya toko? <a href="{% url 'app:register' %}">Buat toko online</a>
+</p>
+
+{% endblock %}

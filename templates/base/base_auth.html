@@ -3,7 +3,7 @@
 {% load static %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'authentication/css/auth.css' %}">
+<link rel="stylesheet" href="{% static 'authentication/css/auth.css' %}?v={{ STATIC_VERSION }}">
 {% endblock %}
 
 {% block content %}
